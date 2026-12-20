@@ -1,9 +1,11 @@
 /target
 /data
 /pki
+/ext
 /generated-profiles
 /timelock-key
 /private-config
+/supervision-identity
 config/policy.toml
 *.db
 *.db-wal
@@ -14,6 +16,10 @@ config/policy.toml
 *.crt
 *.csr
 *.srl
+*.crx
 *.mobileconfig
 *.tlock.age
+*.bak
+*-pre-supervision-apps.json
 fortress.env
+.DS_Store

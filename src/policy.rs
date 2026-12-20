@@ -18,8 +18,14 @@ pub struct PolicyConfig {
     pub santa_team_id: String,
     #[serde(default = "default_santa_ext_id")]
     pub santa_extension_bundle_id: String,
+    /// Optional additional macOS System Extensions to allow alongside Santa
+    /// (map of Apple TeamID -> list of extension bundle IDs) when AllowUserOverrides=false.
+    #[serde(default)]
+    pub allowed_system_extensions: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub lock: LockConfig,
+    #[serde(default)]
+    pub adult_block: AdultBlockConfig,
     #[serde(default)]
     pub anti_bypass: AntiBypassConfig,
     #[serde(default)]
@@ -44,6 +50,10 @@ pub struct LockConfig {
     pub cooldown_hours: u64,
     #[serde(default)]
     pub weekly_edit_window: String,
+    /// Append-only mode (like Freedom.to Locked Mode):
+    /// adding new sessions, blocks, and devices is ALWAYS instant, while removing blocks is disabled.
+    #[serde(default)]
+    pub append_only_mode: bool,
 }
 
 fn default_cooldown_hours() -> u64 {
@@ -55,6 +65,60 @@ impl Default for LockConfig {
         Self {
             cooldown_hours: default_cooldown_hours(),
             weekly_edit_window: "Sun 16:00-16:30".to_string(),
+            append_only_mode: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdultBlockConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub feed_urls: Vec<String>,
+    #[serde(default = "default_feed_refresh_hours")]
+    pub refresh_hours: u64,
+    #[serde(default)]
+    pub ios_builtin_adult_filter: bool,
+    #[serde(default)]
+    pub force_google_safesearch: bool,
+    /// Disable Incognito/Private browsing in Chrome, Brave, and Edge via MDM policy.
+    #[serde(default)]
+    pub disable_incognito: bool,
+    /// 32-char Chrome/Brave/Edge extension ID for our self-hosted local ML NSFW vision shield.
+    #[serde(default)]
+    pub browser_extension_id: String,
+    #[serde(default = "default_ext_version")]
+    pub browser_extension_version: String,
+    /// Enable macOS Safari built-in adult content filter (`com.apple.familycontrols.contentfilter`).
+    #[serde(default)]
+    pub macos_safari_adult_filter: bool,
+    /// Explicit URLs denied in macOS Safari (so NSFW-heavy social platforms must be opened in ML-filtered Chrome/Brave).
+    #[serde(default)]
+    pub macos_safari_deny_urls: Vec<String>,
+}
+
+fn default_feed_refresh_hours() -> u64 {
+    24
+}
+
+fn default_ext_version() -> String {
+    "1.0.0".to_string()
+}
+
+impl Default for AdultBlockConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            feed_urls: Vec::new(),
+            refresh_hours: default_feed_refresh_hours(),
+            ios_builtin_adult_filter: false,
+            force_google_safesearch: false,
+            disable_incognito: false,
+            browser_extension_id: String::new(),
+            browser_extension_version: default_ext_version(),
+            macos_safari_adult_filter: false,
+            macos_safari_deny_urls: Vec::new(),
         }
     }
 }
@@ -63,6 +127,12 @@ impl Default for LockConfig {
 pub struct AntiBypassConfig {
     #[serde(default)]
     pub always_block_domains: Vec<String>,
+    #[serde(default)]
+    pub always_block_url_patterns: Vec<String>,
+    #[serde(default)]
+    pub always_block_ios_bundle_ids: Vec<String>,
+    #[serde(default)]
+    pub always_block_santa_rules: Vec<SantaRuleSpec>,
     #[serde(default)]
     pub infra_allow_domains: Vec<String>,
 }
@@ -103,10 +173,13 @@ pub struct ScheduleRule {
 }
 
 /// Persisted tighten-only / matured-loosen runtime mutations stored in SQLite.
+/// The special blocklist key `"permanent"` applies 24/7 and can NEVER be loosened.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RuntimeOverrides {
     pub active_ad_hoc_sessions: Vec<AdHocSession>,
     pub added_domains: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub added_url_patterns: BTreeMap<String, Vec<String>>,
     pub added_ios_bundles: BTreeMap<String, Vec<String>>,
     pub added_santa_rules: BTreeMap<String, Vec<SantaRuleSpec>>,
     pub removed_domains: BTreeSet<String>,
@@ -136,6 +209,7 @@ pub struct EffectiveState {
     pub blocked_ios_bundle_ids: BTreeSet<String>,
     pub blocked_santa_rules: BTreeSet<SantaRuleSpec>,
     pub all_scheduled_domains: BTreeSet<String>,
+    pub always_block_domains: BTreeSet<String>,
     pub infra_allow_domains: BTreeSet<String>,
     pub in_edit_window: bool,
     pub next_transition_local: Option<String>,
@@ -237,15 +311,51 @@ impl PolicyConfig {
             }
         }
 
-        // Build active sets
+        // Build active sets (anti_bypass + runtime "permanent" additions are 24/7 & non-removable)
+        let mut always_block_domains = BTreeSet::new();
         let mut blocked_domains = BTreeSet::new();
         for d in &self.anti_bypass.always_block_domains {
-            blocked_domains.insert(normalize_domain(d));
+            let norm = normalize_domain(d);
+            always_block_domains.insert(norm.clone());
+            blocked_domains.insert(norm);
+        }
+        if let Some(perm_d) = overrides.added_domains.get("permanent") {
+            for d in perm_d {
+                let norm = normalize_domain(d);
+                always_block_domains.insert(norm.clone());
+                blocked_domains.insert(norm);
+            }
         }
 
         let mut blocked_url_patterns = BTreeSet::new();
+        for p in &self.anti_bypass.always_block_url_patterns {
+            blocked_url_patterns.insert(p.clone());
+        }
+        if let Some(perm_u) = overrides.added_url_patterns.get("permanent") {
+            for p in perm_u {
+                blocked_url_patterns.insert(p.clone());
+            }
+        }
+
         let mut blocked_ios_bundle_ids = BTreeSet::new();
+        for b in &self.anti_bypass.always_block_ios_bundle_ids {
+            blocked_ios_bundle_ids.insert(b.clone());
+        }
+        if let Some(perm_b) = overrides.added_ios_bundles.get("permanent") {
+            for b in perm_b {
+                blocked_ios_bundle_ids.insert(b.clone());
+            }
+        }
+
         let mut blocked_santa_rules = BTreeSet::new();
+        for sr in &self.anti_bypass.always_block_santa_rules {
+            blocked_santa_rules.insert(sr.clone());
+        }
+        if let Some(perm_s) = overrides.added_santa_rules.get("permanent") {
+            for sr in perm_s {
+                blocked_santa_rules.insert(sr.clone());
+            }
+        }
 
         for bl_name in &active_blocklists {
             if let Some(bl) = self.blocklists.get(bl_name) {
@@ -273,6 +383,11 @@ impl PolicyConfig {
                     if !overrides.removed_domains.contains(&norm) {
                         blocked_domains.insert(norm);
                     }
+                }
+            }
+            if let Some(extra_u) = overrides.added_url_patterns.get(bl_name) {
+                for p in extra_u {
+                    blocked_url_patterns.insert(p.clone());
                 }
             }
             if let Some(extra_b) = overrides.added_ios_bundles.get(bl_name) {
@@ -308,14 +423,27 @@ impl PolicyConfig {
                 .iter()
                 .map(|s| s.as_str()),
         );
+        let ext_sig = format!(
+            "EXT:{}:{}:INC:{}",
+            self.adult_block.browser_extension_id,
+            self.adult_block.browser_extension_version,
+            if self.adult_block.disable_incognito { "1" } else { "0" }
+        );
         let overall_policy_hash = hash_strings(
             [
                 if all_websites_blocked { "ALL_WEB:1" } else { "ALL_WEB:0" },
+                if self.adult_block.enabled && self.adult_block.force_google_safesearch {
+                    "SAFE:1"
+                } else {
+                    "SAFE:0"
+                },
+                ext_sig.as_str(),
                 ios_policy_hash.as_str(),
                 santa_policy_hash.as_str(),
             ]
             .into_iter()
-            .chain(blocked_domains.iter().map(|s| s.as_str())),
+            .chain(blocked_domains.iter().map(|s| s.as_str()))
+            .chain(blocked_url_patterns.iter().map(|s| s.as_str())),
         );
 
         let (next_transition_local, next_transition_in_minutes) =
@@ -332,6 +460,7 @@ impl PolicyConfig {
             blocked_ios_bundle_ids,
             blocked_santa_rules,
             all_scheduled_domains,
+            always_block_domains,
             infra_allow_domains,
             in_edit_window,
             next_transition_local,
@@ -417,8 +546,38 @@ impl PolicyConfig {
         for d in &self.anti_bypass.always_block_domains {
             blocked_domains.insert(normalize_domain(d));
         }
+        if let Some(perm_d) = overrides.added_domains.get("permanent") {
+            for d in perm_d {
+                blocked_domains.insert(normalize_domain(d));
+            }
+        }
+        let mut blocked_urls = BTreeSet::new();
+        for u in &self.anti_bypass.always_block_url_patterns {
+            blocked_urls.insert(u.as_str());
+        }
+        if let Some(perm_u) = overrides.added_url_patterns.get("permanent") {
+            for u in perm_u {
+                blocked_urls.insert(u.as_str());
+            }
+        }
         let mut blocked_ios = BTreeSet::new();
+        for b in &self.anti_bypass.always_block_ios_bundle_ids {
+            blocked_ios.insert(b.as_str());
+        }
+        if let Some(perm_b) = overrides.added_ios_bundles.get("permanent") {
+            for b in perm_b {
+                blocked_ios.insert(b.as_str());
+            }
+        }
         let mut blocked_santa = BTreeSet::new();
+        for sr in &self.anti_bypass.always_block_santa_rules {
+            blocked_santa.insert(format!("{}:{}", sr.rule_type, sr.identifier));
+        }
+        if let Some(perm_s) = overrides.added_santa_rules.get("permanent") {
+            for sr in perm_s {
+                blocked_santa.insert(format!("{}:{}", sr.rule_type, sr.identifier));
+            }
+        }
         for bl_name in active_blocklists {
             if let Some(bl) = self.blocklists.get(bl_name) {
                 for d in &bl.domains {
@@ -426,6 +585,9 @@ impl PolicyConfig {
                     if !overrides.removed_domains.contains(&norm) {
                         blocked_domains.insert(norm);
                     }
+                }
+                for u in &bl.url_patterns {
+                    blocked_urls.insert(u.as_str());
                 }
                 for b in &bl.ios_bundle_ids {
                     if !overrides.removed_ios_bundles.contains(b) {
@@ -444,6 +606,11 @@ impl PolicyConfig {
                     }
                 }
             }
+            if let Some(extra_u) = overrides.added_url_patterns.get(bl_name) {
+                for u in extra_u {
+                    blocked_urls.insert(u.as_str());
+                }
+            }
             if let Some(extra_b) = overrides.added_ios_bundles.get(bl_name) {
                 for b in extra_b {
                     if !overrides.removed_ios_bundles.contains(b) {
@@ -459,14 +626,27 @@ impl PolicyConfig {
         }
         let ios_hash = hash_strings(blocked_ios.into_iter());
         let santa_hash = hash_strings(blocked_santa.iter().map(|s| s.as_str()));
+        let ext_sig = format!(
+            "EXT:{}:{}:INC:{}",
+            self.adult_block.browser_extension_id,
+            self.adult_block.browser_extension_version,
+            if self.adult_block.disable_incognito { "1" } else { "0" }
+        );
         hash_strings(
             [
                 if all_websites_blocked { "ALL_WEB:1" } else { "ALL_WEB:0" },
+                if self.adult_block.enabled && self.adult_block.force_google_safesearch {
+                    "SAFE:1"
+                } else {
+                    "SAFE:0"
+                },
+                ext_sig.as_str(),
                 ios_hash.as_str(),
                 santa_hash.as_str(),
             ]
             .into_iter()
-            .chain(blocked_domains.iter().map(|s| s.as_str())),
+            .chain(blocked_domains.iter().map(|s| s.as_str()))
+            .chain(blocked_urls.into_iter()),
         )
     }
 }
@@ -478,7 +658,12 @@ impl EffectiveState {
         if host.is_empty() {
             return false;
         }
-        // Infra allowlist always wins so MDM pushes & APNs never break during Better Sleep
+        // Anti-bypass canaries (Private Relay, Firefox DoH canary) ALWAYS stay blocked
+        // even if a parent domain is ever added to infra_allow_domains.
+        if domain_matches_any(&host, &self.always_block_domains) {
+            return true;
+        }
+        // Infra allowlist always wins over all_websites_blocked so MDM/APNs/Activation never break during Better Sleep
         if domain_matches_any(&host, &self.infra_allow_domains) {
             return false;
         }
@@ -492,6 +677,12 @@ impl EffectiveState {
     pub fn is_scheduled_domain(&self, qname: &str) -> bool {
         let host = normalize_domain(qname);
         domain_matches_any(&host, &self.all_scheduled_domains)
+    }
+
+    /// Returns true if `qname` is protected infrastructure (APNs, MDM, Apple activation, Focus server).
+    pub fn is_infra_allowed(&self, qname: &str) -> bool {
+        let host = normalize_domain(qname);
+        !host.is_empty() && domain_matches_any(&host, &self.infra_allow_domains)
     }
 }
 

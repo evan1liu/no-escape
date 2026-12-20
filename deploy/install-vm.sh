@@ -41,7 +41,7 @@ systemctl enable focus-fortress.service
 echo ""
 echo "Installed to $DEST."
 echo "Next steps:"
-echo "  1. Edit $DEST/config/policy.toml (set server_hostname + your 5 Mac desktop apps)."
+echo "  1. Edit $DEST/config/policy.toml (set server_hostname + your Mac desktop apps)."
 echo "  2. Put your free Apple APNs Push Cert in $DEST/pki/apns.pem and $DEST/pki/apns.key."
 echo "  3. Generate profiles: $DEST/focus-fortress generate-profiles --config $DEST/config/policy.toml --host <your-host> --apns-topic <topic> --pki-dir $DEST/pki --out $DEST/generated-profiles"
 echo "  4. Start server: systemctl start focus-fortress && systemctl status focus-fortress"

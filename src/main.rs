@@ -1,6 +1,7 @@
 mod dashboard;
 mod db;
 mod doh;
+mod feeds;
 mod mdm;
 mod policy;
 mod profiles;
@@ -14,6 +15,7 @@ use axum::{
 use chrono::{NaiveDateTime, TimeZone, Utc};
 use clap::{Parser, Subcommand};
 use db::Store;
+use feeds::DomainFeedStore;
 use mdm::ApnsClient;
 use policy::{PolicyConfig, RuntimeOverrides};
 use std::net::SocketAddr;
@@ -26,9 +28,12 @@ use uuid::Uuid;
 pub struct AppState {
     pub policy: Arc<PolicyConfig>,
     pub store: Store,
+    pub adult_feeds: DomainFeedStore,
     pub http: reqwest::Client,
     pub apns: Option<ApnsClient>,
+    pub apns_topic: Option<String>,
     pub mdm_ca_cert: Option<PathBuf>,
+    pub ext_dir: PathBuf,
     pub admin_token: Option<String>,
 }
 
@@ -70,7 +75,7 @@ enum Cmd {
         #[arg(long)]
         at: Option<String>,
     },
-    /// Generate Apple .mobileconfig profiles for iPhone, iPad, and MacBook Air
+    /// Generate Apple .mobileconfig profiles for iPhone, iPad, and macOS
     GenerateProfiles {
         #[arg(long, default_value = "config/policy.toml")]
         config: PathBuf,
@@ -118,19 +123,29 @@ async fn main() -> Result<()> {
         } => {
             let policy = Arc::new(PolicyConfig::load(&config)?);
             let store = Store::open(&db)?;
+            let feed_cache = db
+                .parent()
+                .map(|p| p.join("adult-feed-cache.txt"))
+                .unwrap_or_else(|| PathBuf::from("adult-feed-cache.txt"));
+            let adult_feeds = DomainFeedStore::new(Some(feed_cache));
+            if policy.adult_block.enabled {
+                let infra_allow = feeds::build_infra_allow_set(&policy);
+                adult_feeds.load_cache_if_present(&infra_allow);
+            }
             let http = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(8))
                 .build()?;
 
-            let apns = match (apns_cert, apns_key) {
+            let (apns, apns_topic) = match (apns_cert, apns_key) {
                 (Some(cert), Some(key)) => {
                     let topic = mdm::extract_apns_topic(&cert)?;
                     info!("Loaded APNs MDM Push Certificate (topic={})", topic);
-                    Some(ApnsClient::from_pem_files(&cert, &key, topic)?)
+                    let client = ApnsClient::from_pem_files(&cert, &key, topic.clone())?;
+                    (Some(client), Some(topic))
                 }
                 _ => {
                     warn!("APNs cert/key not provided — MDM endpoints active, APNs push wakes disabled until configured.");
-                    None
+                    (None, None)
                 }
             };
 
@@ -143,14 +158,24 @@ async fn main() -> Result<()> {
                 Some(generated)
             });
 
+            let ext_dir = PathBuf::from("ext");
+
             let state = AppState {
-                policy,
+                policy: policy.clone(),
                 store,
-                http,
+                adult_feeds: adult_feeds.clone(),
+                http: http.clone(),
                 apns,
+                apns_topic,
                 mdm_ca_cert,
+                ext_dir,
                 admin_token: token,
             };
+
+            // Spawn background auto-refresh loop for open-source adult/NSFW DNS feeds
+            if policy.adult_block.enabled && !policy.adult_block.feed_urls.is_empty() {
+                tokio::spawn(feeds::run_feed_refresh_loop(adult_feeds, http, policy));
+            }
 
             // Spawn background MDM schedule reconciler
             tokio::spawn(mdm::run_reconciler_loop(state.clone()));
@@ -215,17 +240,22 @@ async fn main() -> Result<()> {
             let ipad_base = profiles::build_ios_base_profile(&host, "ipad")?;
             std::fs::write(out.join("01-ipad-supervised-base.mobileconfig"), ipad_base)?;
 
+            if policy.adult_block.enabled {
+                let ios_adult = profiles::build_ios_adult_filter_profile(&policy)?;
+                std::fs::write(out.join("03-ios-adult-shield.mobileconfig"), ios_adult)?;
+            }
+
             let ios_apps = profiles::build_ios_app_block_profile(&eff.blocked_ios_bundle_ids)?;
             std::fs::write(out.join("02-ios-app-blocklist-current.mobileconfig"), ios_apps)?;
 
             let mac_base = profiles::build_macos_base_profile(&policy, &host)?;
             std::fs::write(out.join("01-macos-sip-locked-base.mobileconfig"), mac_base)?;
 
-            let mac_browsers = profiles::build_macos_browser_profile(&eff)?;
+            let mac_browsers = profiles::build_macos_browser_profile(&policy, &eff)?;
             std::fs::write(out.join("02-macos-browsers-current.mobileconfig"), mac_browsers)?;
 
             if let Some(topic) = apns_topic {
-                for dev in ["iphone", "ipad", "macbook-air"] {
+                for dev in ["iphone", "ipad", "macos"] {
                     let p12 = profiles::generate_device_p12(&pki_dir, dev, &p12_password)?;
                     let enroll =
                         profiles::build_mdm_enrollment_profile(&host, &topic, &p12, &p12_password, dev)?;
@@ -255,11 +285,16 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/status", get(dashboard::api_status))
         .route("/api/tighten/session", post(dashboard::api_tighten_session))
         .route("/api/tighten/domain", post(dashboard::api_tighten_domain))
+        .route("/api/tighten/url-pattern", post(dashboard::api_tighten_url_pattern))
         .route("/api/tighten/ios-bundle", post(dashboard::api_tighten_ios_bundle))
         .route("/api/tighten/santa-rule", post(dashboard::api_tighten_santa_rule))
+        .route("/api/enroll/device", post(dashboard::api_enroll_device))
         .route("/api/loosen/request", post(dashboard::api_loosen_request))
         .route("/api/loosen/cancel/{id}", post(dashboard::api_loosen_cancel))
         .route("/api/mdm/discover/{udid}", post(dashboard::api_mdm_discover_apps))
+        // Self-hosted MDM-forced Chrome/Brave/Edge local ML NSFW Shield extension
+        .route("/ext/updates.xml", get(dashboard::ext_updates_xml))
+        .route("/ext/focus-fortress-shield.crx", get(dashboard::ext_crx))
         // RFC 8484 Encrypted DNS-over-HTTPS
         .route("/dns-query", get(doh::doh_get_root).post(doh::doh_post_root))
         .route(

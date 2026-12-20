@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# mac-inspect-apps.sh — Run on your MacBook Air to get exact Santa SIGNINGID rules
-# for your 5 local desktop apps (plus checks Freedom's local macOS preferences).
+# mac-inspect-apps.sh — Run on your Mac to get exact Santa SIGNINGID rules
+# for your local desktop apps (and optionally inspect legacy Freedom preferences).
 #
 # Usage:
 #   ./scripts/mac-inspect-apps.sh /Applications/Discord.app /Applications/Telegram.app

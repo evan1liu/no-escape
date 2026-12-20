@@ -1,16 +1,62 @@
 use crate::AppState;
 use axum::{
     Json,
+    body::Bytes,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
 use chrono::Utc;
-use serde::{Deserialize, Serialize};
+use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use tracing::info;
+use std::io::Read;
+use tracing::{info, warn};
 
-#[derive(Debug, Deserialize)]
+/// Decodes a Santa JSON body that may be raw, gzip, zlib, or raw-deflate compressed.
+fn decode_santa_json<T: DeserializeOwned + Default>(headers: &HeaderMap, body: &Bytes) -> T {
+    if body.is_empty() {
+        return T::default();
+    }
+    let enc = headers
+        .get(header::CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let decompressed: Vec<u8> = if enc.contains("gzip") {
+        let mut out = Vec::new();
+        if GzDecoder::new(body.as_ref()).read_to_end(&mut out).is_ok() {
+            out
+        } else {
+            body.to_vec()
+        }
+    } else if enc.contains("deflate") {
+        let mut out = Vec::new();
+        if ZlibDecoder::new(body.as_ref()).read_to_end(&mut out).is_ok() {
+            out
+        } else {
+            out.clear();
+            if DeflateDecoder::new(body.as_ref()).read_to_end(&mut out).is_ok() {
+                out
+            } else {
+                body.to_vec()
+            }
+        }
+    } else {
+        body.to_vec()
+    };
+
+    match serde_json::from_slice(&decompressed) {
+        Ok(v) => v,
+        Err(e) => {
+            warn!("Santa JSON parse fallback (enc='{}', len={}): {}", enc, decompressed.len(), e);
+            T::default()
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub struct PreflightRequest {
     #[serde(default)]
     pub hostname: String,
@@ -58,8 +104,10 @@ pub struct RuleDownloadResponse {
 pub async fn santa_preflight(
     State(state): State<AppState>,
     Path(machine_id): Path<String>,
-    Json(req): Json<PreflightRequest>,
+    headers: HeaderMap,
+    body: Bytes,
 ) -> impl IntoResponse {
+    let req: PreflightRequest = decode_santa_json(&headers, &body);
     info!(
         "Santa preflight machine={} host={} serial={} version={} mode={} clean={}",
         machine_id, req.hostname, req.serial_num, req.santa_version, req.client_mode, req.request_clean_sync
@@ -87,8 +135,10 @@ pub async fn santa_preflight(
 pub async fn santa_eventupload(
     State(state): State<AppState>,
     Path(machine_id): Path<String>,
-    Json(payload): Json<Value>,
+    headers: HeaderMap,
+    body: Bytes,
 ) -> impl IntoResponse {
+    let payload: Value = decode_santa_json(&headers, &body);
     if let Some(events) = payload.get("events").and_then(|v| v.as_array()) {
         for ev in events.iter().take(20) {
             let file_name = ev
@@ -117,7 +167,7 @@ pub async fn santa_ruledownload(
     let overrides = state.store.load_overrides().unwrap_or_default();
     let eff = state.policy.evaluate(Utc::now(), &overrides);
 
-    let rules: Vec<SantaRule> = eff
+    let mut rules: Vec<SantaRule> = eff
         .blocked_santa_rules
         .iter()
         .map(|r| SantaRule {
@@ -132,10 +182,23 @@ pub async fn santa_ruledownload(
         })
         .collect();
 
+    // Santa's SNTSyncRuleDownload intentionally skips wiping existing rules during a CLEAN sync
+    // when the downloaded rule array is empty (empty-payload failsafe). Emit a single harmless
+    // ALLOWLIST rule for Santa's own TeamID so clean syncs always purge stale BLOCKLIST rules.
+    if rules.is_empty() && !state.policy.santa_team_id.trim().is_empty() {
+        rules.push(SantaRule {
+            identifier: state.policy.santa_team_id.clone(),
+            policy: "ALLOWLIST".to_string(),
+            rule_type: "TEAMID".to_string(),
+            custom_msg: String::new(),
+        });
+    }
+
     info!(
-        "Santa ruledownload machine={} -> {} active BLOCKLIST rules",
+        "Santa ruledownload machine={} -> {} rules ({} active BLOCKLIST)",
         machine_id,
-        rules.len()
+        rules.len(),
+        eff.blocked_santa_rules.len()
     );
     (StatusCode::OK, Json(RuleDownloadResponse { rules }))
 }

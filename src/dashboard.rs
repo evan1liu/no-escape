@@ -5,12 +5,16 @@ use crate::profiles;
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse},
 };
 use chrono::Utc;
 use serde::Deserialize;
 use uuid::Uuid;
+
+fn is_valid_tighten_target(state: &AppState, blocklist: &str) -> bool {
+    blocklist == "permanent" || state.policy.blocklists.contains_key(blocklist)
+}
 
 fn check_admin_auth(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
     let Some(ref expected) = state.admin_token else {
@@ -44,6 +48,11 @@ pub async fn api_status(State(state): State<AppState>) -> impl IntoResponse {
 
     Json(serde_json::json!({
         "effective": eff,
+        "adult_block_enabled": state.policy.adult_block.enabled,
+        "adult_feed_domains_count": state.adult_feeds.len(),
+        "browser_extension_id": state.policy.adult_block.browser_extension_id,
+        "browser_extension_version": state.policy.adult_block.browser_extension_version,
+        "append_only_mode": state.policy.lock.append_only_mode,
         "cooldown_hours": state.policy.lock.cooldown_hours,
         "weekly_edit_window": state.policy.lock.weekly_edit_window,
         "blocklist_names": state.policy.blocklists.keys().collect::<Vec<_>>(),
@@ -114,8 +123,8 @@ pub async fn api_tighten_domain(
     if let Err(e) = check_admin_auth(&state, &headers) {
         return e.into_response();
     }
-    if !state.policy.blocklists.contains_key(&req.blocklist) {
-        return (StatusCode::BAD_REQUEST, "unknown blocklist").into_response();
+    if !is_valid_tighten_target(&state, &req.blocklist) {
+        return (StatusCode::BAD_REQUEST, "unknown blocklist (use a blocklist name or 'permanent')").into_response();
     }
     match state.store.add_tighten_domain(&req.blocklist, &req.domain) {
         Ok(()) => {
@@ -124,9 +133,48 @@ pub async fn api_tighten_domain(
                 "owner",
                 &format!("Added domain '{}' to '{}'", req.domain, req.blocklist),
             );
+            let pushed = mdm::reconcile_all_devices(&state, false).await.unwrap_or(0);
             (
                 StatusCode::OK,
-                Json(serde_json::json!({ "ok": true, "applied": "immediate" })),
+                Json(serde_json::json!({ "ok": true, "applied": "immediate", "mdm_devices_notified": pushed })),
+            )
+                .into_response()
+        }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct AddUrlPatternReq {
+    pub blocklist: String,
+    pub pattern: String,
+}
+
+pub async fn api_tighten_url_pattern(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<AddUrlPatternReq>,
+) -> impl IntoResponse {
+    if let Err(e) = check_admin_auth(&state, &headers) {
+        return e.into_response();
+    }
+    if !is_valid_tighten_target(&state, &req.blocklist) {
+        return (StatusCode::BAD_REQUEST, "unknown blocklist (use a blocklist name or 'permanent')").into_response();
+    }
+    if req.pattern.trim().is_empty() {
+        return (StatusCode::BAD_REQUEST, "pattern cannot be empty").into_response();
+    }
+    match state.store.add_tighten_url_pattern(&req.blocklist, &req.pattern) {
+        Ok(()) => {
+            state.store.record_event(
+                "tighten",
+                "owner",
+                &format!("Added URL pattern '{}' to '{}'", req.pattern, req.blocklist),
+            );
+            let pushed = mdm::reconcile_all_devices(&state, false).await.unwrap_or(0);
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "applied": "immediate", "mdm_devices_notified": pushed })),
             )
                 .into_response()
         }
@@ -148,8 +196,8 @@ pub async fn api_tighten_ios_bundle(
     if let Err(e) = check_admin_auth(&state, &headers) {
         return e.into_response();
     }
-    if !state.policy.blocklists.contains_key(&req.blocklist) {
-        return (StatusCode::BAD_REQUEST, "unknown blocklist").into_response();
+    if !is_valid_tighten_target(&state, &req.blocklist) {
+        return (StatusCode::BAD_REQUEST, "unknown blocklist (use a blocklist name or 'permanent')").into_response();
     }
     match state
         .store
@@ -189,8 +237,8 @@ pub async fn api_tighten_santa_rule(
     if let Err(e) = check_admin_auth(&state, &headers) {
         return e.into_response();
     }
-    if !state.policy.blocklists.contains_key(&req.blocklist) {
-        return (StatusCode::BAD_REQUEST, "unknown blocklist").into_response();
+    if !is_valid_tighten_target(&state, &req.blocklist) {
+        return (StatusCode::BAD_REQUEST, "unknown blocklist (use a blocklist name or 'permanent')").into_response();
     }
     let rule = SantaRuleSpec {
         rule_type: req.rule_type.to_ascii_uppercase(),
@@ -234,6 +282,13 @@ pub async fn api_loosen_request(
     if let Err(e) = check_admin_auth(&state, &headers) {
         return e.into_response();
     }
+    if state.policy.lock.append_only_mode {
+        return (
+            StatusCode::FORBIDDEN,
+            "Append-only mode is active: you can add new blocks, sessions, and devices anytime, but removing blocks is disabled.",
+        )
+            .into_response();
+    }
     if req.kind != "remove_domain" && req.kind != "remove_ios_bundle" {
         return (
             StatusCode::LOCKED,
@@ -243,6 +298,37 @@ pub async fn api_loosen_request(
     }
     let overrides = state.store.load_overrides().unwrap_or_default();
     let eff = state.policy.evaluate(Utc::now(), &overrides);
+
+    // Permanent anti-bypass / adult shield targets can NEVER be loosened via API
+    if req.kind == "remove_domain" {
+        let norm = crate::policy::normalize_domain(&req.target);
+        if eff.always_block_domains.contains(&norm) || state.adult_feeds.contains_domain(&norm) {
+            return (
+                StatusCode::FORBIDDEN,
+                "Permanent anti-bypass and adult-shield domains cannot be removed via the loosen API.",
+            )
+                .into_response();
+        }
+    } else if req.kind == "remove_ios_bundle" {
+        let t = req.target.trim();
+        let is_perm = state
+            .policy
+            .anti_bypass
+            .always_block_ios_bundle_ids
+            .iter()
+            .any(|b| b == t)
+            || overrides
+                .added_ios_bundles
+                .get("permanent")
+                .is_some_and(|v| v.iter().any(|b| b == t));
+        if is_perm {
+            return (
+                StatusCode::FORBIDDEN,
+                "Permanent anti-bypass iOS app blocks cannot be removed via the loosen API.",
+            )
+                .into_response();
+        }
+    }
 
     match state.store.request_loosen(
         &req.kind,
@@ -313,6 +399,191 @@ pub async fn api_mdm_discover_apps(
         Json(serde_json::json!({ "queued": cmd_uuid, "udid": udid })),
     )
         .into_response()
+}
+
+#[derive(Deserialize)]
+pub struct EnrollDeviceReq {
+    pub device_name: String,
+    pub platform: String, // macOS | iOS | iPadOS | Windows
+}
+
+/// Append-only device enrollment generator: allows adding brand-new Macs, iPhones, iPads,
+/// or Windows PCs from the web dashboard even after Stage 2 locks the VM SSH key.
+/// There is intentionally NO unenroll / delete-device endpoint.
+pub async fn api_enroll_device(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<EnrollDeviceReq>,
+) -> impl IntoResponse {
+    if let Err(e) = check_admin_auth(&state, &headers) {
+        return e.into_response();
+    }
+    let slug: String = req
+        .device_name
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(36)
+        .collect();
+    let slug = if slug.is_empty() { "device".to_string() } else { slug };
+    let plat = req.platform.trim();
+    let host = state.policy.server_hostname.trim();
+
+    if plat.eq_ignore_ascii_case("windows") {
+        let ext_id = state.policy.adult_block.browser_extension_id.trim();
+        let update_url = format!("https://{}/ext/updates.xml", host);
+        let ps1 = build_windows_script(host, ext_id, &update_url, &state.policy.anti_bypass.always_block_url_patterns);
+        state.store.record_event("enroll", "owner", &format!("Generated Windows lockdown script for '{}'", slug));
+        let mut h = HeaderMap::new();
+        h.insert(header::CONTENT_TYPE, "text/plain; charset=utf-8".parse().unwrap());
+        h.insert(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"windows-lockdown-{}.ps1\"", slug).parse().unwrap(),
+        );
+        return (StatusCode::OK, h, ps1).into_response();
+    }
+
+    let Some(ref topic) = state.apns_topic else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "APNs topic not configured on server").into_response();
+    };
+    let Some(ref ca_crt) = state.mdm_ca_cert else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "MDM CA cert not configured on server").into_response();
+    };
+    let ca_key = ca_crt.with_extension("key");
+    let label = if plat.eq_ignore_ascii_case("macos") && !slug.contains("mac") {
+        format!("mac-{}", slug)
+    } else {
+        slug.clone()
+    };
+    let p12 = match profiles::generate_ephemeral_device_p12(ca_crt, &ca_key, &label, "focus-fortress-enroll") {
+        Ok(b) => b,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
+    let xml = match profiles::build_mdm_enrollment_profile(host, topic, &p12, "focus-fortress-enroll", &label) {
+        Ok(x) => x,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
+    state.store.record_event("enroll", "owner", &format!("Generated {} MDM enrollment profile for '{}'", plat, label));
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, "application/x-apple-aspen-config".parse().unwrap());
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        format!("attachment; filename=\"00-mdm-enroll-{}.mobileconfig\"", label).parse().unwrap(),
+    );
+    (StatusCode::OK, h, xml).into_response()
+}
+
+pub fn build_windows_script(host: &str, ext_id: &str, update_url: &str, extra_urls: &[String]) -> String {
+    let mut urls = vec![
+        "youtube.com/shorts*".to_string(),
+        "m.youtube.com/shorts*".to_string(),
+        "instagram.com/*".to_string(),
+        "tiktok.com/*".to_string(),
+    ];
+    for u in extra_urls {
+        if !urls.contains(u) {
+            urls.push(u.clone());
+        }
+    }
+    let url_lines: String = urls
+        .iter()
+        .map(|u| format!("  \"{}\"", u.replace('"', "")))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let ext_block = if !ext_id.is_empty() {
+        format!(
+            r#"  $ForcePath = Join-Path $BrowserPath "ExtensionInstallForcelist"
+  New-Item -Path $ForcePath -Force | Out-Null
+  New-ItemProperty -Path $ForcePath -Name "1" -Value "{ext_id};{update_url}" -PropertyType String -Force | Out-Null
+  $ExtSettings = '{{"{ext_id}":{{"installation_mode":"force_installed","update_url":"{update_url}"}}}}'
+  New-ItemProperty -Path $BrowserPath -Name "ExtensionSettings" -Value $ExtSettings -PropertyType String -Force | Out-Null"#
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"#Requires -RunAsAdministrator
+$ErrorActionPreference = "Stop"
+$DohUrl = "https://{host}/dns-query/windows"
+
+$PermanentUrls = @(
+{url_lines}
+)
+
+foreach ($BrowserPath in @(
+  "HKLM:\SOFTWARE\Policies\Google\Chrome",
+  "HKLM:\SOFTWARE\Policies\Microsoft\Edge",
+  "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave"
+)) {{
+  New-Item -Path $BrowserPath -Force | Out-Null
+  New-ItemProperty -Path $BrowserPath -Name "DnsOverHttpsMode" -Value "off" -PropertyType String -Force | Out-Null
+  New-ItemProperty -Path $BrowserPath -Name "ForceGoogleSafeSearch" -Value 1 -PropertyType DWord -Force | Out-Null
+  New-ItemProperty -Path $BrowserPath -Name "IncognitoModeAvailability" -Value 1 -PropertyType DWord -Force | Out-Null
+{ext_block}
+
+  $BlockPath = Join-Path $BrowserPath "URLBlocklist"
+  New-Item -Path $BlockPath -Force | Out-Null
+  $i = 1
+  foreach ($u in $PermanentUrls) {{
+    New-ItemProperty -Path $BlockPath -Name "$i" -Value $u -PropertyType String -Force | Out-Null
+    $i++
+  }}
+}}
+
+New-Item -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Force | Out-Null
+New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
+New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
+
+foreach ($Rule in @(
+  @{{ Name = "FocusFortress-Block-UDP-53"; Proto = "UDP"; Port = 53 }},
+  @{{ Name = "FocusFortress-Block-TCP-53"; Proto = "TCP"; Port = 53 }},
+  @{{ Name = "FocusFortress-Block-TCP-853"; Proto = "TCP"; Port = 853 }}
+)) {{
+  Remove-NetFirewallRule -DisplayName $Rule.Name -ErrorAction SilentlyContinue
+  New-NetFirewallRule -DisplayName $Rule.Name -Direction Outbound -Action Block -Protocol $Rule.Proto -RemotePort $Rule.Port | Out-Null
+}}
+
+Write-Host "Applied Focus Fortress Chrome/Edge/Brave/Firefox policies (Local ML NSFW Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
+Write-Host "Point Windows Encrypted DNS (DoH) to: $DohUrl"
+"#
+    )
+}
+
+/// Chrome/Brave/Edge Extension Update Manifest XML (`GET /ext/updates.xml`).
+pub async fn ext_updates_xml(State(state): State<AppState>) -> impl IntoResponse {
+    let ext_id = state.policy.adult_block.browser_extension_id.trim();
+    let ver = state.policy.adult_block.browser_extension_version.trim();
+    let host = state.policy.server_hostname.trim();
+    if ext_id.is_empty() || host.is_empty() {
+        return (StatusCode::NOT_FOUND, "browser extension not configured").into_response();
+    }
+    let xml = format!(
+        "<?xml version='1.0' encoding='UTF-8'?>\n<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n  <app appid='{ext_id}'>\n    <updatecheck codebase='https://{host}/ext/focus-fortress-shield.crx' version='{ver}' />\n  </app>\n</gupdate>\n"
+    );
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, "application/xml; charset=utf-8".parse().unwrap());
+    h.insert(header::CACHE_CONTROL, "public, max-age=300".parse().unwrap());
+    (StatusCode::OK, h, xml).into_response()
+}
+
+/// Self-hosted signed CRX3 binary (`GET /ext/focus-fortress-shield.crx`).
+pub async fn ext_crx(State(state): State<AppState>) -> impl IntoResponse {
+    let path = state.ext_dir.join("focus-fortress-shield.crx");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => {
+            let mut h = HeaderMap::new();
+            h.insert(
+                header::CONTENT_TYPE,
+                "application/x-chrome-extension".parse().unwrap(),
+            );
+            h.insert(header::CACHE_CONTROL, "public, max-age=300".parse().unwrap());
+            (StatusCode::OK, h, bytes).into_response()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "CRX package not found").into_response(),
+    }
 }
 
 pub async fn dashboard_html() -> Html<&'static str> {
@@ -399,29 +670,47 @@ const DASHBOARD_HTML: &str = r#"<!doctype html>
           <label class="muted" style="display:flex;align-items:center;gap:4px;"><input id="s-all" type="checkbox" />All Web</label>
           <button onclick="startSession()">Lock Now</button>
         </div>
-        <div class="muted" style="margin-top:12px;">Add a distracting domain immediately:</div>
+        <div class="muted" style="margin-top:12px;">Add a blocked domain immediately:</div>
         <div class="row">
-          <select id="d-bl"><option value="checks">checks</option><option value="short_form_videos">short_form_videos</option><option value="x">x</option></select>
+          <select id="d-bl"><option value="permanent">permanent (24/7, non-deletable)</option><option value="checks">checks</option><option value="short_form_videos">short_form_videos</option><option value="x">x</option></select>
           <input id="d-val" placeholder="example.com" style="flex:1;" />
           <button onclick="addDomain()">Block Domain</button>
         </div>
+        <div class="muted" style="margin-top:12px;">Add a browser URL path pattern immediately:</div>
+        <div class="row">
+          <select id="u-bl"><option value="permanent">permanent (24/7, non-deletable)</option><option value="checks">checks</option><option value="short_form_videos">short_form_videos</option></select>
+          <input id="u-val" placeholder="site.com/nsfw*" style="flex:1;" />
+          <button onclick="addUrlPattern()">Block URL</button>
+        </div>
         <div class="muted" style="margin-top:12px;">Add an iOS App Bundle ID immediately:</div>
         <div class="row">
-          <select id="b-bl"><option value="checks">checks</option><option value="short_form_videos">short_form_videos</option></select>
+          <select id="b-bl"><option value="permanent">permanent (24/7, non-deletable)</option><option value="checks">checks</option><option value="short_form_videos">short_form_videos</option></select>
           <input id="b-val" placeholder="com.company.app" style="flex:1;" />
           <button onclick="addBundle()">Hide iOS App</button>
         </div>
       </div>
 
       <div class="card">
-        <h3>Loosen Queue (Mandatory 48h Cooldown)</h3>
-        <div class="muted">Removing a domain or iOS app never happens immediately during locked hours — it waits 48 hours so impulses cool down.</div>
+        <h3>Add New Device (Append-Only · Always Available)</h3>
+        <div class="muted">Generate a signed enrollment profile for any new Mac, iPhone, iPad, or Windows PC — works even after Stage 2 locks the VM key.</div>
         <div class="row">
-          <select id="l-kind"><option value="remove_domain">remove_domain</option><option value="remove_ios_bundle">remove_ios_bundle</option></select>
-          <input id="l-target" placeholder="domain or bundle ID" style="flex:1;" />
-          <button class="sec" onclick="reqLoosen()">Queue Loosen</button>
+          <select id="e-plat"><option value="macOS">macOS</option><option value="iOS">iPhone / iPad</option><option value="Windows">Windows PC</option></select>
+          <input id="e-name" placeholder="old-macbook" style="flex:1;" />
+          <button onclick="enrollDevice()">Download Profile</button>
         </div>
-        <div id="loosen-list" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card" id="loosen-card">
+        <h3>Loosen Queue</h3>
+        <div id="loosen-body">
+          <div class="muted">Removing a domain or iOS app never happens immediately during locked hours — it waits 48 hours so impulses cool down.</div>
+          <div class="row">
+            <select id="l-kind"><option value="remove_domain">remove_domain</option><option value="remove_ios_bundle">remove_ios_bundle</option></select>
+            <input id="l-target" placeholder="domain or bundle ID" style="flex:1;" />
+            <button class="sec" onclick="reqLoosen()">Queue Loosen</button>
+          </div>
+          <div id="loosen-list" style="margin-top:10px;"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -445,9 +734,25 @@ async function addDomain(){
   await api('/api/tighten/domain', { blocklist:document.getElementById('d-bl').value, domain:document.getElementById('d-val').value });
   document.getElementById('d-val').value=''; refresh();
 }
+async function addUrlPattern(){
+  await api('/api/tighten/url-pattern', { blocklist:document.getElementById('u-bl').value, pattern:document.getElementById('u-val').value });
+  document.getElementById('u-val').value=''; refresh();
+}
 async function addBundle(){
   await api('/api/tighten/ios-bundle', { blocklist:document.getElementById('b-bl').value, bundle_id:document.getElementById('b-val').value });
   document.getElementById('b-val').value=''; refresh();
+}
+async function enrollDevice(){
+  const name = document.getElementById('e-name').value.trim() || 'new-device';
+  const plat = document.getElementById('e-plat').value;
+  const r = await fetch('/api/enroll/device', { method:'POST', headers:{'content-type':'application/json','x-fortress-token':tokEl.value.trim()}, body:JSON.stringify({device_name:name, platform:plat}) });
+  if(!r.ok){ alert('HTTP '+r.status+': '+await r.text()); return; }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = plat==='Windows' ? `windows-lockdown-${name}.ps1` : `00-mdm-enroll-${name}.mobileconfig`;
+  a.click();
+  refresh();
 }
 async function reqLoosen(){
   const res = await api('/api/loosen/request', { kind:document.getElementById('l-kind').value, target:document.getElementById('l-target').value });
@@ -464,11 +769,16 @@ async function refresh(){
     <div class="kpi"><div class="k">Blocked Domains</div><div class="v">${e.all_websites_blocked ? 'ALL WEB' : e.blocked_domains.length}</div></div>
     <div class="kpi"><div class="k">Hidden iOS Apps</div><div class="v">${e.blocked_ios_bundle_ids.length}</div></div>
     <div class="kpi"><div class="k">Blocked Mac Apps</div><div class="v">${e.blocked_santa_rules.length}</div></div>
-    <div class="kpi"><div class="k">Edit Window</div><div class="v">${e.in_edit_window ? '<span class="badge ok">OPEN</span>' : '<span class="badge bad">LOCKED ('+d.cooldown_hours+'h)</span>'}</div></div>`;
+    <div class="kpi"><div class="k">Lock Mode</div><div class="v">${d.append_only_mode ? '<span class="badge bad">APPEND-ONLY</span>' : (e.in_edit_window ? '<span class="badge ok">OPEN</span>' : '<span class="badge bad">LOCKED ('+d.cooldown_hours+'h)</span>')}</div></div>`;
   document.getElementById('sessions').innerHTML = e.active_sessions.map(s=>`<span class="badge warn" style="margin:2px;">${s}</span>`).join('') || '<span class="badge ok">Free Window</span>';
   document.getElementById('domains').innerHTML = '<div class="muted" style="margin-bottom:4px;">Active blocked domains:</div>' + e.blocked_domains.map(x=>`<span class="pill">${x}</span>`).join('');
-  document.getElementById('devices').innerHTML = d.devices.length ? `<table><thead><tr><th>Name</th><th>OS</th><th>Policy Hash</th><th>Apps Found</th></tr></thead><tbody>${d.devices.map(x=>`<tr><td>${x.name||x.udid.slice(0,8)}</td><td>${x.platform}</td><td><code>${x.last_policy_hash}</code></td><td>${JSON.parse(x.installed_apps_json||'[]').length}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Apple devices enrolled yet — enroll MacBook Air / iPhone / iPad using your generated .mobileconfig profiles.</div>';
-  document.getElementById('loosen-list').innerHTML = d.loosen_requests.length ? d.loosen_requests.map(r=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:6px;"><span><b>${r.target}</b> <span class="muted">(${r.status})</span></span>${r.status==='pending'?`<button class="sec" onclick="cancelLoosen('${r.id}')">Cancel</button>`:''}</div>`).join('') : '<div class="muted">No pending cooldown requests.</div>';
+  document.getElementById('devices').innerHTML = d.devices.length ? `<table><thead><tr><th>Name</th><th>OS</th><th>Policy Hash</th><th>Apps Found</th></tr></thead><tbody>${d.devices.map(x=>`<tr><td>${x.name||x.udid.slice(0,8)}</td><td>${x.platform}</td><td><code>${x.last_policy_hash}</code></td><td>${JSON.parse(x.installed_apps_json||'[]').length}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Apple devices enrolled yet — enroll your Mac / iPhone / iPad using your generated .mobileconfig profiles.</div>';
+  if(d.append_only_mode){
+    document.getElementById('loosen-body').innerHTML = '<div class="badge bad">APPEND-ONLY ACTIVE</div><div class="muted" style="margin-top:8px;">You can add new blocks, sessions, and devices anytime above. Deleting or subtracting blocks is disabled.</div>';
+  } else {
+    const ll = document.getElementById('loosen-list');
+    if(ll) ll.innerHTML = d.loosen_requests.length ? d.loosen_requests.map(r=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:6px;"><span><b>${r.target}</b> <span class="muted">(${r.status})</span></span>${r.status==='pending'?`<button class="sec" onclick="cancelLoosen('${r.id}')">Cancel</button>`:''}</div>`).join('') : '<div class="muted">No pending cooldown requests.</div>';
+  }
   document.getElementById('events').innerHTML = d.recent_events.slice(0,12).map(ev=>`<div class="muted" style="padding:3px 0;border-bottom:1px solid var(--line);"><b>[${ev.source}]</b> ${ev.device}: ${ev.detail}</div>`).join('') || '<div class="muted">No events yet.</div>';
 }
 refresh();

@@ -13,8 +13,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::Utc;
 use plist::Value;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
@@ -76,6 +78,26 @@ impl ApnsClient {
     }
 }
 
+/// Parses `UID` / `userId` (`com.apple.mgmt.*`) from OpenSSL 1.1 or OpenSSL 3 `-subject` output.
+pub fn parse_apns_topic_from_subject(subj: &str) -> Result<String> {
+    let cleaned = subj.trim().strip_prefix("subject=").unwrap_or(subj.trim());
+    for part in cleaned.split([',', '/', '\n']) {
+        if let Some((k, v)) = part.split_once('=') {
+            let key = k.trim();
+            if key.eq_ignore_ascii_case("UID") || key.eq_ignore_ascii_case("userId") {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Ok(val.to_string());
+                }
+            }
+        }
+    }
+    Err(anyhow!(
+        "could not find UID=com.apple.mgmt.* in certificate subject: {}",
+        subj.trim()
+    ))
+}
+
 /// Extracts the `com.apple.mgmt.*` APNs topic UID from an Apple Push Certificate PEM via `openssl`.
 pub fn extract_apns_topic(cert_path: &Path) -> Result<String> {
     let out = Command::new("openssl")
@@ -85,19 +107,7 @@ pub fn extract_apns_topic(cert_path: &Path) -> Result<String> {
         .context("failed to run openssl x509")?;
     anyhow::ensure!(out.status.success(), "openssl x509 failed on APNs cert");
     let subj = String::from_utf8_lossy(&out.stdout);
-    for token in subj.split([',', '/', ' ', '\n']) {
-        let t = token.trim();
-        if let Some(uid) = t.strip_prefix("UID=") {
-            return Ok(uid.trim().to_string());
-        }
-        if let Some(uid) = t.strip_prefix("userId=") {
-            return Ok(uid.trim().to_string());
-        }
-    }
-    Err(anyhow!(
-        "could not find UID=com.apple.mgmt.* in certificate subject: {}",
-        subj.trim()
-    ))
+    parse_apns_topic_from_subject(&subj)
 }
 
 /// Verifies Apple's `Mdm-Signature` CMS header against our private MDM CA when configured.
@@ -121,7 +131,7 @@ fn verify_mdm_signature(ca_cert: Option<&Path>, headers: &HeaderMap, body: &[u8]
     std::fs::write(&data_file, body)?;
 
     let status = Command::new("openssl")
-        .args(["cms", "-verify", "-inform", "DER", "-binary", "-noverify"])
+        .args(["cms", "-verify", "-inform", "DER", "-binary", "-purpose", "any"])
         .arg("-in")
         .arg(&sig_file)
         .arg("-content")
@@ -211,11 +221,37 @@ pub async fn mdm_checkin(
                 .store
                 .record_event("mdm_checkin", udid, "TokenUpdate (push token registered)");
 
-            // Queue initial discovery & enforcement profiles right away!
+            // Queue initial discovery & enforcement profiles on first enrollment, then wake via APNs!
             if let Ok(Some(dev)) = state.store.get_device(udid) {
-                let overrides = state.store.load_overrides().unwrap_or_default();
-                let eff = state.policy.evaluate(Utc::now(), &overrides);
-                let _ = enqueue_initial_enrollment_commands(&state, &dev, &eff);
+                if dev.last_policy_hash.is_empty() {
+                    let overrides = state.store.load_overrides().unwrap_or_default();
+                    let eff = state.policy.evaluate(Utc::now(), &overrides);
+                    let _ = enqueue_initial_enrollment_commands(&state, &dev, &eff);
+                }
+                if let Some(apns) = state.apns.clone()
+                    && !dev.token_hex.is_empty()
+                    && !dev.push_magic.is_empty()
+                {
+                    let dev_udid = dev.udid.clone();
+                    let dev_name = dev.name.clone();
+                    let token_hex = dev.token_hex.clone();
+                    let push_magic = dev.push_magic.clone();
+                    let topic = dev.topic.clone();
+                    let store = state.store.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                        match apns.wake_device(&token_hex, &push_magic, &topic).await {
+                            Ok(()) => {
+                                info!("Initial APNs wake sent to {} ({})", dev_name, dev_udid);
+                                store.record_event("apns_wake", &dev_udid, "Initial enrollment APNs wake sent");
+                            }
+                            Err(e) => {
+                                warn!("Initial APNs wake failed for {}: {}", dev_udid, e);
+                                store.record_event("apns_error", &dev_udid, &format!("Initial wake failed: {}", e));
+                            }
+                        }
+                    });
+                }
             }
         }
         "CheckOut" => {
@@ -276,7 +312,11 @@ pub async fn mdm_connect(
 
     if !cmd_uuid.is_empty() {
         let raw_xml = String::from_utf8_lossy(&body).to_string();
-        let _ = state.store.ack_mdm_command(cmd_uuid, status, &raw_xml);
+        if status == "NotNow" {
+            let _ = state.store.requeue_not_now_command(cmd_uuid, &raw_xml);
+        } else {
+            let _ = state.store.ack_mdm_command(cmd_uuid, status, &raw_xml);
+        }
         state
             .store
             .record_event("mdm_ack", udid, &format!("{} -> {}", cmd_uuid, status));
@@ -390,6 +430,7 @@ pub fn enqueue_initial_enrollment_commands(
 
     // 3. Hardened base profile + current dynamic schedule profile
     let host = &state.policy.server_hostname;
+    let base_hash = profiles::base_profile_hash(&state.policy, &dev.platform);
     if dev.platform == "macOS" {
         let base_xml = profiles::build_macos_base_profile(&state.policy, host)?;
         let id3 = Uuid::new_v4().to_string().to_uppercase();
@@ -400,7 +441,7 @@ pub fn enqueue_initial_enrollment_commands(
             &profiles::build_install_profile_command(&id3, &base_xml)?,
         )?;
 
-        let browser_xml = profiles::build_macos_browser_profile(eff)?;
+        let browser_xml = profiles::build_macos_browser_profile(&state.policy, eff)?;
         let id4 = Uuid::new_v4().to_string().to_uppercase();
         state.store.queue_mdm_command(
             &dev.udid,
@@ -408,6 +449,17 @@ pub fn enqueue_initial_enrollment_commands(
             "InstallProfile:macOSBrowsers",
             &profiles::build_install_profile_command(&id4, &browser_xml)?,
         )?;
+        if state.policy.adult_block.enabled && state.policy.adult_block.macos_safari_adult_filter {
+            let safari_xml = profiles::build_macos_safari_filter_profile(&state.policy)?;
+            let id_saf = Uuid::new_v4().to_string().to_uppercase();
+            state.store.queue_mdm_command(
+                &dev.udid,
+                &id_saf,
+                "InstallProfile:macOSSafari",
+                &profiles::build_install_profile_command(&id_saf, &safari_xml)?,
+            )?;
+        }
+        state.store.update_device_base_hash(&dev.udid, &base_hash)?;
         state
             .store
             .update_device_policy_hash(&dev.udid, &eff.overall_policy_hash)?;
@@ -422,6 +474,17 @@ pub fn enqueue_initial_enrollment_commands(
             &profiles::build_install_profile_command(&id3, &base_xml)?,
         )?;
 
+        if state.policy.adult_block.enabled {
+            let adult_xml = profiles::build_ios_adult_filter_profile(&state.policy)?;
+            let id_adult = Uuid::new_v4().to_string().to_uppercase();
+            state.store.queue_mdm_command(
+                &dev.udid,
+                &id_adult,
+                "InstallProfile:iOSAdult",
+                &profiles::build_install_profile_command(&id_adult, &adult_xml)?,
+            )?;
+        }
+
         let apps_xml = profiles::build_ios_app_block_profile(&eff.blocked_ios_bundle_ids)?;
         let id4 = Uuid::new_v4().to_string().to_uppercase();
         state.store.queue_mdm_command(
@@ -430,6 +493,7 @@ pub fn enqueue_initial_enrollment_commands(
             "InstallProfile:iOSApps",
             &profiles::build_install_profile_command(&id4, &apps_xml)?,
         )?;
+        state.store.update_device_base_hash(&dev.udid, &base_hash)?;
         state
             .store
             .update_device_policy_hash(&dev.udid, &eff.ios_policy_hash)?;
@@ -440,44 +504,126 @@ pub fn enqueue_initial_enrollment_commands(
 /// Queues updated dynamic profiles for every enrolled device whose policy hash changed,
 /// then sends APNs HTTP/2 wake-up pushes so iPhone/iPad/Mac update immediately.
 pub async fn reconcile_all_devices(state: &AppState, force: bool) -> Result<usize> {
+    reconcile_all_devices_inner(state, force, None).await
+}
+
+async fn reconcile_all_devices_inner(
+    state: &AppState,
+    force: bool,
+    mut last_queued_wake: Option<&mut HashMap<String, Instant>>,
+) -> Result<usize> {
     let overrides = state.store.load_overrides().unwrap_or_default();
     let eff = state.policy.evaluate(Utc::now(), &overrides);
     let devices = state.store.list_devices()?;
     let mut pushed = 0usize;
 
     for dev in devices {
+        let target_base_hash = profiles::base_profile_hash(&state.policy, &dev.platform);
         let target_hash = if dev.platform == "macOS" {
             &eff.overall_policy_hash
         } else {
             &eff.ios_policy_hash
         };
 
-        if !force && dev.last_policy_hash == *target_hash {
-            continue;
-        }
-
-        let cmd_uuid = Uuid::new_v4().to_string().to_uppercase();
-        if dev.platform == "macOS" {
-            let xml = profiles::build_macos_browser_profile(&eff)?;
-            let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+        // NEVER replace macOSBase after initial enrollment (replacing com.apple.system-extension-policy
+        // momentarily tears down active System Extensions like Santa).
+        // Base-hash updates push only separate add-on shields: macOSSafari on macOS, iOSAdult on iOS/iPadOS.
+        let base_changed = dev.last_base_hash != target_base_hash;
+        let hash_changed = force || dev.last_policy_hash != *target_hash;
+        if base_changed {
+            if dev.platform == "macOS" {
+                let cmd_uuid = Uuid::new_v4().to_string().to_uppercase();
+                if state.policy.adult_block.enabled && state.policy.adult_block.macos_safari_adult_filter {
+                    let xml = profiles::build_macos_safari_filter_profile(&state.policy)?;
+                    let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+                    state
+                        .store
+                        .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:macOSSafari", &cmd)?;
+                } else {
+                    let cmd = profiles::build_remove_profile_command(
+                        &cmd_uuid,
+                        profiles::MACOS_SAFARI_PROFILE_ID,
+                    )?;
+                    state
+                        .store
+                        .queue_mdm_command(&dev.udid, &cmd_uuid, "RemoveProfile:macOSSafari", &cmd)?;
+                }
+            } else if state.policy.adult_block.enabled {
+                let cmd_uuid = Uuid::new_v4().to_string().to_uppercase();
+                let xml = profiles::build_ios_adult_filter_profile(&state.policy)?;
+                let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+                state
+                    .store
+                    .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:iOSAdult", &cmd)?;
+            }
             state
                 .store
-                .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:macOSBrowsers", &cmd)?;
-        } else {
-            let xml = profiles::build_ios_app_block_profile(&eff.blocked_ios_bundle_ids)?;
-            let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+                .update_device_base_hash(&dev.udid, &target_base_hash)?;
+            state.store.record_event(
+                "mdm_reconcile",
+                &dev.udid,
+                &format!("Queued adult shield profile update (base_hash={})", target_base_hash),
+            );
+        }
+        if hash_changed {
+            let cmd_uuid = Uuid::new_v4().to_string().to_uppercase();
+            if dev.platform == "macOS" {
+                if eff.blocked_url_patterns.is_empty() && !state.policy.adult_block.enabled {
+                    let cmd = profiles::build_remove_profile_command(
+                        &cmd_uuid,
+                        profiles::MACOS_BROWSER_PROFILE_ID,
+                    )?;
+                    state
+                        .store
+                        .queue_mdm_command(&dev.udid, &cmd_uuid, "RemoveProfile:macOSBrowsers", &cmd)?;
+                } else {
+                    let xml = profiles::build_macos_browser_profile(&state.policy, &eff)?;
+                    let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+                    state
+                        .store
+                        .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:macOSBrowsers", &cmd)?;
+                }
+            } else if eff.blocked_ios_bundle_ids.is_empty() {
+                let cmd = profiles::build_remove_profile_command(
+                    &cmd_uuid,
+                    profiles::IOS_APPS_PROFILE_ID,
+                )?;
+                state
+                    .store
+                    .queue_mdm_command(&dev.udid, &cmd_uuid, "RemoveProfile:iOSApps", &cmd)?;
+            } else {
+                let xml = profiles::build_ios_app_block_profile(&eff.blocked_ios_bundle_ids)?;
+                let cmd = profiles::build_install_profile_command(&cmd_uuid, &xml)?;
+                state
+                    .store
+                    .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:iOSApps", &cmd)?;
+            }
             state
                 .store
-                .queue_mdm_command(&dev.udid, &cmd_uuid, "InstallProfile:iOSApps", &cmd)?;
+                .update_device_policy_hash(&dev.udid, target_hash)?;
+            state.store.record_event(
+                "mdm_reconcile",
+                &dev.udid,
+                &format!("Queued dynamic profile update (hash={})", target_hash),
+            );
         }
-        state
-            .store
-            .update_device_policy_hash(&dev.udid, target_hash)?;
-        state.store.record_event(
-            "mdm_reconcile",
-            &dev.udid,
-            &format!("Queued dynamic profile update (hash={})", target_hash),
-        );
+        if !base_changed && !hash_changed {
+            let queued = state.store.count_queued_mdm_commands(&dev.udid).unwrap_or(0);
+            if queued == 0 {
+                if let Some(ref mut map) = last_queued_wake {
+                    map.remove(&dev.udid);
+                }
+                continue;
+            }
+            if let Some(ref mut map) = last_queued_wake {
+                if let Some(prev) = map.get(&dev.udid)
+                    && prev.elapsed() < Duration::from_secs(60)
+                {
+                    continue;
+                }
+                map.insert(dev.udid.clone(), Instant::now());
+            }
+        }
 
         if let Some(ref apns) = state.apns
             && !dev.token_hex.is_empty()
@@ -487,8 +633,14 @@ pub async fn reconcile_all_devices(state: &AppState, force: bool) -> Result<usiz
                 .wake_device(&dev.token_hex, &dev.push_magic, &dev.topic)
                 .await
             {
-                Ok(()) => info!("APNs wake sent to {} ({})", dev.name, dev.udid),
-                Err(e) => warn!("APNs wake failed for {}: {}", dev.udid, e),
+                Ok(()) => {
+                    info!("APNs wake sent to {} ({})", dev.name, dev.udid);
+                    state.store.record_event("apns_wake", &dev.udid, "APNs wake sent");
+                }
+                Err(e) => {
+                    warn!("APNs wake failed for {}: {}", dev.udid, e);
+                    state.store.record_event("apns_error", &dev.udid, &format!("APNs wake failed: {}", e));
+                }
             }
         }
         pushed += 1;
@@ -500,11 +652,36 @@ pub async fn reconcile_all_devices(state: &AppState, force: bool) -> Result<usiz
 /// Background reconciler loop: checks every 15 seconds for schedule transitions
 /// and pushes updated MDM profiles + APNs wake-ups automatically.
 pub async fn run_reconciler_loop(state: AppState) {
-    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
+    let mut ticker = tokio::time::interval(Duration::from_secs(15));
+    let mut last_queued_wake: HashMap<String, Instant> = HashMap::new();
     loop {
         ticker.tick().await;
-        if let Err(e) = reconcile_all_devices(&state, false).await {
+        if let Err(e) = reconcile_all_devices_inner(&state, false, Some(&mut last_queued_wake)).await {
             error!("reconciler error: {}", e);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_apns_topic_openssl_1_and_3() {
+        let ossl3 = "subject=UID = com.apple.mgmt.External.00000000-1111-2222-3333-444444444444, CN = APSP:00000000, C = US\n";
+        assert_eq!(
+            parse_apns_topic_from_subject(ossl3).unwrap(),
+            "com.apple.mgmt.External.00000000-1111-2222-3333-444444444444"
+        );
+        let ossl1 = "subject=/UID=com.apple.mgmt.External.11111111-2222-3333-4444-555555555555/CN=APSP:1111/C=US\n";
+        assert_eq!(
+            parse_apns_topic_from_subject(ossl1).unwrap(),
+            "com.apple.mgmt.External.11111111-2222-3333-4444-555555555555"
+        );
+        let userid = "subject=userId = com.apple.mgmt.External.abcdef, C = US";
+        assert_eq!(
+            parse_apns_topic_from_subject(userid).unwrap(),
+            "com.apple.mgmt.External.abcdef"
+        );
     }
 }

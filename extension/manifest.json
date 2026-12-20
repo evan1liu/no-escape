@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Focus Fortress NSFW Shield",
+  "version": "1.0.0",
+  "description": "100% local on-device neural NSFW image and video blocker enforced by Focus Fortress MDM.",
+  "update_url": "https://focus.example.com/ext/updates.xml",
+  "permissions": [
+    "offscreen"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "exclude_matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://localhost/*",
+        "https://127.0.0.1/*",
+        "https://focus.example.com/*"
+      ],
+      "css": ["shield.css"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

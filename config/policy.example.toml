@@ -17,11 +17,40 @@ scheduled_domain_ttl_secs = 30
 santa_team_id = "ZMCG7MLDV9"
 santa_extension_bundle_id = "com.northpolesec.santa.daemon"
 
+# Optional: pre-allow legitimate non-VPN macOS System Extensions (TeamID -> [bundle IDs])
+# so `AllowUserOverrides = false` blocks new VPN extensions without breaking approved tools.
+[allowed_system_extensions]
+# "TEAMID1234" = ["com.example.camera.extension"]
+
 [lock]
 cooldown_hours = 48
 # Optional narrow weekly window where policy edits are allowed without waiting 48h.
 # Format: "Day HH:MM-HH:MM" (empty string disables edit windows completely -> always 48h delay)
 weekly_edit_window = "Sun 16:00-16:30"
+# Append-only mode: adding new blocks, sessions, and devices is ALWAYS instant,
+# while removing/loosening blocks via the API is disabled completely.
+append_only_mode = false
+
+# Optional 4-layer 24/7 adult/NSFW blocking (also switch upstream_doh to CleanBrowsing Adult
+# "https://doh.cleanbrowsing.org/doh/adult-filter/" and fallback "https://family.cloudflare-dns.com/dns-query")
+[adult_block]
+enabled = false
+feed_urls = [
+  "https://nsfw.oisd.nl/domainswild2",
+  "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts",
+]
+refresh_hours = 24
+ios_builtin_adult_filter = true
+force_google_safesearch = true
+# Disable Incognito/Private browsing in Chrome, Brave, and Edge via MDM policy
+disable_incognito = false
+# 32-char CRX3 extension ID printed by `scripts/pack-crx3.py` (leave empty to disable)
+browser_extension_id = ""
+browser_extension_version = "1.0.0"
+# Enable macOS Safari built-in adult content filter (`com.apple.familycontrols.contentfilter`)
+macos_safari_adult_filter = false
+# Optional URLs denied in Safari so social feeds must be opened in ML-filtered Chrome/Brave
+macos_safari_deny_urls = []
 
 # Always blocked 24/7 to prevent browsers/iOS from tunneling around locked DoH DNS
 [anti_bypass]

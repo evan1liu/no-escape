@@ -19,10 +19,13 @@ pub struct DeviceRecord {
     pub name: String,
     pub platform: String,
     pub topic: String,
+    #[serde(skip_serializing)]
     pub token_hex: String,
+    #[serde(skip_serializing)]
     pub push_magic: String,
     pub last_seen: i64,
     pub last_policy_hash: String,
+    pub last_base_hash: String,
     pub installed_apps_json: String,
 }
 
@@ -76,6 +79,7 @@ impl Store {
                 push_magic TEXT NOT NULL DEFAULT '',
                 last_seen INTEGER NOT NULL DEFAULT 0,
                 last_policy_hash TEXT NOT NULL DEFAULT '',
+                last_base_hash TEXT NOT NULL DEFAULT '',
                 installed_apps_json TEXT NOT NULL DEFAULT '[]'
             );
 
@@ -126,6 +130,11 @@ impl Store {
             );
             ",
         )?;
+        // Additive migration for existing databases created before base-profile reconciliation
+        let _ = conn.execute(
+            "ALTER TABLE devices ADD COLUMN last_base_hash TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -215,6 +224,15 @@ impl Store {
         Ok(())
     }
 
+    pub fn update_device_base_hash(&self, udid: &str, hash: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE devices SET last_base_hash = ?1, last_seen = ?2 WHERE udid = ?3",
+            params![hash, Utc::now().timestamp(), udid],
+        )?;
+        Ok(())
+    }
+
     pub fn update_device_installed_apps(&self, udid: &str, apps_json: &str) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
@@ -227,7 +245,7 @@ impl Store {
     pub fn list_devices(&self) -> Result<Vec<DeviceRecord>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, installed_apps_json FROM devices ORDER BY last_seen DESC",
+            "SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json FROM devices ORDER BY last_seen DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(DeviceRecord {
@@ -239,7 +257,8 @@ impl Store {
                 push_magic: r.get(5)?,
                 last_seen: r.get(6)?,
                 last_policy_hash: r.get(7)?,
-                installed_apps_json: r.get(8)?,
+                last_base_hash: r.get(8)?,
+                installed_apps_json: r.get(9)?,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).collect())
@@ -248,7 +267,7 @@ impl Store {
     pub fn get_device(&self, udid: &str) -> Result<Option<DeviceRecord>> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
-            "SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, installed_apps_json FROM devices WHERE udid = ?1",
+            "SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json FROM devices WHERE udid = ?1",
             params![udid],
             |r| {
                 Ok(DeviceRecord {
@@ -260,7 +279,8 @@ impl Store {
                     push_magic: r.get(5)?,
                     last_seen: r.get(6)?,
                     last_policy_hash: r.get(7)?,
-                    installed_apps_json: r.get(8)?,
+                    last_base_hash: r.get(8)?,
+                    installed_apps_json: r.get(9)?,
                 })
             },
         )
@@ -322,6 +342,27 @@ impl Store {
         Ok(())
     }
 
+    /// Re-queues an MDM command when a locked iOS/macOS device responds `NotNow`,
+    /// so it executes automatically as soon as the device unlocks.
+    pub fn requeue_not_now_command(&self, command_uuid: &str, response_plist: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE mdm_commands SET status = 'queued', ack_at = ?1, response_plist = ?2 WHERE command_uuid = ?3",
+            params![Utc::now().timestamp(), response_plist, command_uuid],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_queued_mdm_commands(&self, udid: &str) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM mdm_commands WHERE udid = ?1 AND status = 'queued'",
+            params![udid],
+            |r| r.get(0),
+        )?;
+        Ok(count.max(0) as usize)
+    }
+
     // ========================================================================
     // TIGHTEN-ONLY MUTATIONS (Immediate) & LOOSEN QUEUE (48h Cooldown)
     // ========================================================================
@@ -364,6 +405,16 @@ impl Store {
         conn.execute(
             "INSERT INTO tighten_rules (kind, blocklist, value_json, created_at) VALUES ('domain', ?1, ?2, ?3)",
             params![blocklist, serde_json::to_string(&norm)?, Utc::now().timestamp()],
+        )?;
+        Ok(())
+    }
+
+    pub fn add_tighten_url_pattern(&self, blocklist: &str, pattern: &str) -> Result<()> {
+        let cleaned = pattern.trim().to_string();
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO tighten_rules (kind, blocklist, value_json, created_at) VALUES ('url_pattern', ?1, ?2, ?3)",
+            params![blocklist, serde_json::to_string(&cleaned)?, Utc::now().timestamp()],
         )?;
         Ok(())
     }
@@ -493,6 +544,7 @@ impl Store {
         }
 
         let mut added_domains: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut added_url_patterns: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut added_ios_bundles: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut added_santa_rules: BTreeMap<String, Vec<SantaRuleSpec>> = BTreeMap::new();
         {
@@ -510,6 +562,11 @@ impl Store {
                     "domain" => {
                         if let Ok(d) = serde_json::from_str::<String>(&val_json) {
                             added_domains.entry(bl).or_default().push(d);
+                        }
+                    }
+                    "url_pattern" => {
+                        if let Ok(u) = serde_json::from_str::<String>(&val_json) {
+                            added_url_patterns.entry(bl).or_default().push(u);
                         }
                     }
                     "ios_bundle" => {
@@ -550,6 +607,7 @@ impl Store {
         Ok(RuntimeOverrides {
             active_ad_hoc_sessions,
             added_domains,
+            added_url_patterns,
             added_ios_bundles,
             added_santa_rules,
             removed_domains,

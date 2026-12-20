@@ -70,11 +70,22 @@ async fn doh_handle_wire(state: AppState, device: &str, wire: &[u8]) -> Response
     let overrides = state.store.load_overrides().unwrap_or_default();
     let eff = state.policy.evaluate(Utc::now(), &overrides);
 
-    if eff.should_block_domain(&parsed.qname) {
-        debug!("BLOCK DNS [{}] {} (qtype={})", device, parsed.qname, parsed.qtype);
+    let blocked_by_policy = eff.should_block_domain(&parsed.qname);
+    let blocked_by_adult_feed = !blocked_by_policy
+        && state.policy.adult_block.enabled
+        && !eff.is_infra_allowed(&parsed.qname)
+        && state.adult_feeds.contains_domain(&parsed.qname);
+
+    if blocked_by_policy || blocked_by_adult_feed {
+        let event_kind = if blocked_by_adult_feed {
+            "dns_block_adult"
+        } else {
+            "dns_block"
+        };
+        debug!("BLOCK DNS [{}] {} ({}, qtype={})", device, parsed.qname, event_kind, parsed.qtype);
         state
             .store
-            .record_event("dns_block", device, &parsed.qname);
+            .record_event(event_kind, device, &parsed.qname);
         let nx = build_nxdomain_response(wire, parsed.question_end);
         let mut headers = HeaderMap::new();
         headers.insert(

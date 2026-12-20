@@ -38,7 +38,7 @@ echo "=== [1/5] Schedule simulation & .mobileconfig + PKCS#12 generation ==="
 for f in \
   00-mdm-enroll-iphone.mobileconfig \
   00-mdm-enroll-ipad.mobileconfig \
-  00-mdm-enroll-macbook-air.mobileconfig \
+  00-mdm-enroll-macos.mobileconfig \
   01-iphone-supervised-base.mobileconfig \
   01-ipad-supervised-base.mobileconfig \
   01-macos-sip-locked-base.mobileconfig \
