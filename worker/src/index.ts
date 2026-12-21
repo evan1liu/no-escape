@@ -1,0 +1,649 @@
+import { generateDeviceP12 } from './crypto.ts';
+import * as db from './db.ts';
+import { decodeBase64Url, handleDohWire } from './doh.ts';
+import { syncCloudflareGateway } from './gateway.ts';
+import { handleMdmCheckin, handleMdmConnect, reconcileAllDevices, wakeDevice } from './mdm.ts';
+import { evaluatePolicy, normalizeDomain, verifyBlocklistEditAllowed } from './policy.ts';
+import * as profiles from './profiles.ts';
+import { handleSanta } from './santa.ts';
+import { DASHBOARD_HTML } from './ui.ts';
+import type { AppSettings, Blocklist, Env, SantaRuleSpec, Session, SessionKind } from './types.ts';
+
+function checkAuth(env: Env, req: Request): Response | null {
+  const expected = env.ADMIN_TOKEN?.trim();
+  if (!expected) return null;
+  const supplied =
+    req.headers.get('x-fortress-token')?.trim() ||
+    req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() ||
+    '';
+  if (supplied === expected) return null;
+  return Response.json(
+    { error: 'Unauthorized — enter your Focus Fortress admin token in Settings.' },
+    { status: 401 },
+  );
+}
+
+function slugify(input: string, fallback = 'item'): string {
+  const s = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  return s || fallback;
+}
+
+async function handleStatus(env: Env, host: string): Promise<Response> {
+  const [settings, blocklists, sessions, devices, recent_events] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+    db.listDevices(env.DB),
+    db.recentEvents(env.DB, 30),
+  ]);
+  if (host && settings.server_hostname !== host) {
+    await db.saveSettingsPatch(env.DB, { server_hostname: host }).catch(() => {});
+    settings.server_hostname = host;
+  }
+  const effective = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  // Never expose APNs push_magic or token_hex to the browser UI
+  const safeDevices = devices.map((d) => ({
+    udid: d.udid,
+    name: d.name,
+    platform: d.platform,
+    last_seen: d.last_seen,
+    last_policy_hash: d.last_policy_hash,
+    last_base_hash: d.last_base_hash,
+    has_push_token: Boolean(d.token_hex && d.push_magic),
+    installed_apps: (() => {
+      try {
+        return JSON.parse(d.installed_apps_json || '[]');
+      } catch {
+        return [];
+      }
+    })(),
+  }));
+
+  return Response.json({
+    server_hostname: host,
+    runtime: 'cloudflare-workers',
+    auth_required: Boolean(env.ADMIN_TOKEN?.trim()),
+    effective,
+    sessions,
+    blocklists,
+    devices: safeDevices,
+    settings,
+    recent_events,
+  });
+}
+
+async function handleCreateSession(request: Request, env: Env, host: string): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const name = String(body.name || 'Focus Session').trim() || 'Focus Session';
+  const kindRaw = String(body.kind || 'instant');
+  const kind: SessionKind =
+    kindRaw === 'recurring' || kindRaw === 'permanent' ? kindRaw : 'instant';
+  const blocklistIds = Array.isArray(body.blocklist_ids)
+    ? body.blocklist_ids.map(String).filter(Boolean)
+    : [];
+  const allWebsites = Boolean(body.all_websites);
+  if (!allWebsites && blocklistIds.length === 0) {
+    return Response.json(
+      { error: 'Pick at least one blocklist or enable All Websites.' },
+      { status: 400 },
+    );
+  }
+
+  const nowUnix = Math.floor(Date.now() / 1000);
+  let startsAt = 0;
+  let endsAt = 0;
+  if (kind === 'instant') {
+    const mins = Math.max(1, Math.min(1440, Number(body.duration_minutes || 60)));
+    startsAt = nowUnix;
+    endsAt = nowUnix + mins * 60;
+  }
+
+  const sess: Session = {
+    id: `${slugify(name, 'session')}-${crypto.randomUUID().slice(0, 6)}`,
+    name,
+    kind,
+    blocklist_ids: blocklistIds,
+    all_websites: allWebsites,
+    devices: Array.isArray(body.devices) && body.devices.length ? body.devices.map(String) : ['all'],
+    days:
+      Array.isArray(body.days) && body.days.length
+        ? body.days.map(String)
+        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    start_hhmm: String(body.start_hhmm || '09:00'),
+    end_hhmm: String(body.end_hhmm || '17:00'),
+    starts_at: startsAt,
+    ends_at: endsAt,
+    locked: body.locked === undefined ? true : Boolean(body.locked),
+    enabled: body.enabled === undefined ? true : Boolean(body.enabled),
+    created_at: nowUnix,
+    updated_at: nowUnix,
+  };
+
+  await db.upsertSession(env.DB, sess);
+  await db.recordEvent(env.DB, 'session', 'owner', `Created ${sess.kind} session '${sess.name}'`);
+  const rec = await reconcileAllDevices(env, host, false);
+  const [settings, blocklists, sessions] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+  ]);
+  const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  await syncCloudflareGateway(env, eff).catch(() => false);
+
+  return Response.json({ ok: true, session: sess, reconciled: rec });
+}
+
+async function handleUpdateSession(
+  request: Request,
+  env: Env,
+  host: string,
+  id: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, blocklists, sessions] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+  ]);
+  const existing = sessions.find((s) => s.id === id);
+  if (!existing) return Response.json({ error: 'Session not found' }, { status: 404 });
+
+  const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  const isActiveLocked = eff.locked_session_ids.includes(id);
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const nextEnabled = body.enabled === undefined ? existing.enabled : Boolean(body.enabled);
+  const nextLocked = body.locked === undefined ? existing.locked : Boolean(body.locked);
+  const nextAllWeb = body.all_websites === undefined ? existing.all_websites : Boolean(body.all_websites);
+  const nextBlocklists = Array.isArray(body.blocklist_ids)
+    ? body.blocklist_ids.map(String).filter(Boolean)
+    : existing.blocklist_ids;
+
+  if (isActiveLocked || settings.append_only_mode) {
+    // Tightening an active locked session (adding blocklists, extending duration, enabling all_websites) is OK;
+    // disabling, unlocking, shortening, or removing blocklists is forbidden.
+    if (!nextEnabled || !nextLocked) {
+      return Response.json(
+        { error: 'This locked session is active and cannot be disabled or unlocked early.' },
+        { status: 423 },
+      );
+    }
+    if (existing.all_websites && !nextAllWeb) {
+      return Response.json(
+        { error: 'Cannot disable All Websites on an active locked session.' },
+        { status: 423 },
+      );
+    }
+    const nextSet = new Set(nextBlocklists);
+    for (const prevId of existing.blocklist_ids) {
+      if (!nextSet.has(prevId)) {
+        return Response.json(
+          { error: 'Cannot remove blocklists from an active locked session.' },
+          { status: 423 },
+        );
+      }
+    }
+  }
+
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const updated: Session = {
+    ...existing,
+    name: body.name !== undefined ? String(body.name).trim() || existing.name : existing.name,
+    kind:
+      !isActiveLocked && (body.kind === 'instant' || body.kind === 'recurring' || body.kind === 'permanent')
+        ? body.kind
+        : existing.kind,
+    blocklist_ids: nextBlocklists,
+    all_websites: nextAllWeb,
+    devices: Array.isArray(body.devices) && body.devices.length ? body.devices.map(String) : existing.devices,
+    days:
+      !isActiveLocked && Array.isArray(body.days) && body.days.length
+        ? body.days.map(String)
+        : existing.days,
+    start_hhmm: !isActiveLocked && body.start_hhmm ? String(body.start_hhmm) : existing.start_hhmm,
+    end_hhmm: !isActiveLocked && body.end_hhmm ? String(body.end_hhmm) : existing.end_hhmm,
+    locked: nextLocked,
+    enabled: nextEnabled,
+    updated_at: nowUnix,
+  };
+
+  if (updated.kind === 'instant' && typeof body.extend_minutes === 'number' && body.extend_minutes > 0) {
+    updated.ends_at = Math.max(nowUnix, updated.ends_at) + Math.min(1440, body.extend_minutes) * 60;
+  }
+
+  await db.upsertSession(env.DB, updated);
+  await db.recordEvent(env.DB, 'session', 'owner', `Updated session '${updated.name}' (enabled=${updated.enabled})`);
+  const rec = await reconcileAllDevices(env, host, false);
+  const nextSessions = await db.listSessions(env.DB);
+  const nextEff = await evaluatePolicy(new Date(), settings, blocklists, nextSessions, host);
+  await syncCloudflareGateway(env, nextEff).catch(() => false);
+  return Response.json({ ok: true, session: updated, reconciled: rec });
+}
+
+async function handleDeleteSession(
+  request: Request,
+  env: Env,
+  host: string,
+  id: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, blocklists, sessions] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+  ]);
+  const existing = sessions.find((s) => s.id === id);
+  if (!existing) return Response.json({ error: 'Session not found' }, { status: 404 });
+
+  if (settings.append_only_mode) {
+    return Response.json({ error: 'Append-only mode is active; deleting sessions is disabled.' }, { status: 403 });
+  }
+  const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  if (eff.locked_session_ids.includes(id)) {
+    return Response.json(
+      { error: 'Cannot stop or delete an active locked session early.' },
+      { status: 423 },
+    );
+  }
+
+  await db.deleteSession(env.DB, id);
+  await db.recordEvent(env.DB, 'session', 'owner', `Deleted session '${existing.name}'`);
+  const rec = await reconcileAllDevices(env, host, false);
+  const nextSessions = await db.listSessions(env.DB);
+  const nextEff = await evaluatePolicy(new Date(), settings, blocklists, nextSessions, host);
+  await syncCloudflareGateway(env, nextEff).catch(() => false);
+  return Response.json({ ok: true, reconciled: rec });
+}
+
+async function handleCreateBlocklist(request: Request, env: Env): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const name = String(body.name || '').trim();
+  if (!name) return Response.json({ error: 'Blocklist name is required' }, { status: 400 });
+
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const existing = await db.listBlocklists(env.DB);
+  let id = slugify(name, 'list');
+  if (existing.some((b) => b.id === id)) {
+    id = `${id}-${crypto.randomUUID().slice(0, 4)}`;
+  }
+
+  const bl: Blocklist = {
+    id,
+    name,
+    description: String(body.description || ''),
+    domains: Array.isArray(body.domains) ? body.domains.map(String).map(normalizeDomain).filter(Boolean) : [],
+    url_patterns: Array.isArray(body.url_patterns) ? body.url_patterns.map(String).filter(Boolean) : [],
+    ios_bundle_ids: Array.isArray(body.ios_bundle_ids) ? body.ios_bundle_ids.map(String).filter(Boolean) : [],
+    santa_rules: Array.isArray(body.santa_rules) ? (body.santa_rules as SantaRuleSpec[]) : [],
+    created_at: nowUnix,
+    updated_at: nowUnix,
+  };
+  await db.upsertBlocklist(env.DB, bl);
+  await db.recordEvent(env.DB, 'blocklist', 'owner', `Created blocklist '${bl.name}'`);
+  return Response.json({ ok: true, blocklist: bl });
+}
+
+async function handleUpdateBlocklist(
+  request: Request,
+  env: Env,
+  host: string,
+  id: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, blocklists, sessions] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+  ]);
+  const existing = blocklists.find((b) => b.id === id);
+  if (!existing) return Response.json({ error: 'Blocklist not found' }, { status: 404 });
+
+  const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  const isLocked = eff.locked_blocklist_ids.includes(id);
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const nextDomains = Array.isArray(body.domains)
+    ? body.domains.map(String).map(normalizeDomain).filter(Boolean)
+    : existing.domains;
+  const nextUrls = Array.isArray(body.url_patterns)
+    ? body.url_patterns.map(String).map((s) => s.trim()).filter(Boolean)
+    : existing.url_patterns;
+  const nextIos = Array.isArray(body.ios_bundle_ids)
+    ? body.ios_bundle_ids.map(String).map((s) => s.trim()).filter(Boolean)
+    : existing.ios_bundle_ids;
+  const nextSanta = Array.isArray(body.santa_rules)
+    ? (body.santa_rules as SantaRuleSpec[])
+    : existing.santa_rules;
+
+  const check = verifyBlocklistEditAllowed(
+    existing,
+    { domains: nextDomains, url_patterns: nextUrls, ios_bundle_ids: nextIos, santa_rules: nextSanta },
+    isLocked,
+    settings.append_only_mode,
+  );
+  if (!check.ok) {
+    return Response.json({ error: check.reason }, { status: check.status });
+  }
+
+  const updated: Blocklist = {
+    ...existing,
+    name: body.name !== undefined ? String(body.name).trim() || existing.name : existing.name,
+    description: body.description !== undefined ? String(body.description) : existing.description,
+    domains: nextDomains,
+    url_patterns: nextUrls,
+    ios_bundle_ids: nextIos,
+    santa_rules: nextSanta,
+    updated_at: Math.floor(Date.now() / 1000),
+  };
+
+  await db.upsertBlocklist(env.DB, updated);
+  await db.recordEvent(
+    env.DB,
+    'blocklist',
+    'owner',
+    `Updated '${updated.name}' (${updated.domains.length} sites, ${updated.ios_bundle_ids.length} iOS apps, ${updated.santa_rules.length} Mac apps)`,
+  );
+  const rec = await reconcileAllDevices(env, host, false);
+  const nextBlocklists = await db.listBlocklists(env.DB);
+  const nextEff = await evaluatePolicy(new Date(), settings, nextBlocklists, sessions, host);
+  await syncCloudflareGateway(env, nextEff).catch(() => false);
+  return Response.json({ ok: true, blocklist: updated, reconciled: rec });
+}
+
+async function handleDeleteBlocklist(
+  request: Request,
+  env: Env,
+  host: string,
+  id: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, blocklists, sessions] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+  ]);
+  const existing = blocklists.find((b) => b.id === id);
+  if (!existing) return Response.json({ error: 'Blocklist not found' }, { status: 404 });
+  if (settings.append_only_mode) {
+    return Response.json({ error: 'Append-only mode is active; deleting blocklists is disabled.' }, { status: 403 });
+  }
+  const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  if (eff.locked_blocklist_ids.includes(id)) {
+    return Response.json(
+      { error: 'Cannot delete a blocklist while an active locked session is enforcing it.' },
+      { status: 423 },
+    );
+  }
+
+  await db.deleteBlocklist(env.DB, id);
+  await db.recordEvent(env.DB, 'blocklist', 'owner', `Deleted blocklist '${existing.name}'`);
+  await reconcileAllDevices(env, host, false);
+  return Response.json({ ok: true });
+}
+
+async function handleUpdateSettings(request: Request, env: Env, host: string): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const current = await db.loadSettings(env.DB);
+  const patch = (await request.json().catch(() => ({}))) as Partial<AppSettings>;
+  if (current.append_only_mode) {
+    if (patch.append_only_mode === false) {
+      return Response.json({ error: 'Append-only mode cannot be disabled via API.' }, { status: 403 });
+    }
+    if (current.adult_shield_enabled && patch.adult_shield_enabled === false) {
+      return Response.json({ error: 'Adult Shield cannot be disabled in append-only mode.' }, { status: 403 });
+    }
+  }
+
+  const saved = await db.saveSettingsPatch(env.DB, patch);
+  await db.recordEvent(env.DB, 'settings', 'owner', 'Updated Focus Fortress settings');
+  const rec = await reconcileAllDevices(env, host, false);
+  return Response.json({ ok: true, settings: saved, reconciled: rec });
+}
+
+async function handleEnrollDevice(request: Request, env: Env, host: string): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const deviceName = slugify(String(body.device_name || 'device'), 'device');
+  const platform = String(body.platform || 'macOS').trim();
+  const settings = await db.loadSettings(env.DB);
+
+  if (platform.toLowerCase() === 'windows') {
+    const ps1 = profiles.buildWindowsScript(settings, host, settings.anti_bypass_url_patterns);
+    await db.recordEvent(env.DB, 'enroll', 'owner', `Generated Windows script for '${deviceName}'`);
+    return new Response(ps1, {
+      status: 200,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'content-disposition': `attachment; filename="windows-lockdown-${deviceName}.ps1"`,
+      },
+    });
+  }
+
+  const topic = env.APNS_TOPIC?.trim();
+  const caCert = env.MDM_CA_CERT?.trim();
+  const caKey = env.MDM_CA_KEY?.trim();
+  if (!topic || !caCert || !caKey) {
+    return Response.json(
+      { error: 'APNS_TOPIC, MDM_CA_CERT, and MDM_CA_KEY must be configured in Cloudflare secrets.' },
+      { status: 503 },
+    );
+  }
+
+  const label =
+    platform.toLowerCase() === 'macos' && !deviceName.includes('mac')
+      ? `mac-${deviceName}`
+      : deviceName;
+  const p12 = await generateDeviceP12(caCert, caKey, label, 'focus-fortress-enroll');
+  const xml = profiles.buildMdmEnrollmentProfile(host, topic, p12, 'focus-fortress-enroll', label);
+  await db.recordEvent(env.DB, 'enroll', 'owner', `Generated ${platform} enrollment profile for '${label}'`);
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'content-type': 'application/x-apple-aspen-config',
+      'content-disposition': `attachment; filename="00-mdm-enroll-${label}.mobileconfig"`,
+    },
+  });
+}
+
+async function handleDiscoverApps(request: Request, env: Env, udid: string): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const dev = await db.getDevice(env.DB, udid);
+  if (!dev) return Response.json({ error: 'Device not found' }, { status: 404 });
+
+  const cmdUuid = crypto.randomUUID().toUpperCase();
+  await db.queueMdmCommand(
+    env.DB,
+    udid,
+    cmdUuid,
+    'InstalledApplicationList',
+    profiles.buildInstalledAppsCommand(cmdUuid),
+  );
+  let woke = false;
+  let wakeError: string | null = null;
+  if (dev.token_hex && dev.push_magic) {
+    try {
+      await wakeDevice(env, dev.token_hex, dev.push_magic, dev.topic);
+      woke = true;
+      await db.recordEvent(env.DB, 'apns_wake', udid, 'Discover apps APNs wake sent');
+    } catch (e) {
+      wakeError = String(e);
+      await db.recordEvent(env.DB, 'apns_error', udid, wakeError);
+    }
+  }
+  return Response.json({ ok: true, queued: cmdUuid, woke, wake_error: wakeError });
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const host = url.host;
+    const method = request.method.toUpperCase();
+
+    // 1. Dashboard UI
+    if (method === 'GET' && (path === '/' || path === '/index.html')) {
+      return new Response(DASHBOARD_HTML, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        },
+      });
+    }
+
+    // 2. Encrypted DoH DNS (RFC 8484)
+    if (path === '/dns-query' || path.startsWith('/dns-query/')) {
+      const device = path.startsWith('/dns-query/') ? path.slice('/dns-query/'.length) || 'default' : 'default';
+      let wire: Uint8Array;
+      if (method === 'GET') {
+        const b64 = url.searchParams.get('dns');
+        if (!b64) return new Response('missing ?dns= parameter', { status: 400 });
+        try {
+          wire = decodeBase64Url(b64);
+        } catch {
+          return new Response('invalid base64url dns query', { status: 400 });
+        }
+      } else if (method === 'POST') {
+        wire = new Uint8Array(await request.arrayBuffer());
+      } else {
+        return new Response('method not allowed', { status: 405 });
+      }
+      const [settings, blocklists, sessions] = await Promise.all([
+        db.loadSettings(env.DB),
+        db.listBlocklists(env.DB),
+        db.listSessions(env.DB),
+      ]);
+      const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+      return handleDohWire(wire, device, settings, eff, (domain) => {
+        ctx.waitUntil(db.recordEvent(env.DB, 'dns_block', device, domain).catch(() => {}));
+      });
+    }
+
+    // 3. Apple MDM Protocol
+    if (method === 'PUT' && path === '/mdm/checkin') {
+      return handleMdmCheckin(request, env, host);
+    }
+    if (method === 'PUT' && path === '/mdm/connect') {
+      return handleMdmConnect(request, env);
+    }
+
+    // 4. North Pole Security Santa Sync
+    const santaMatch = /^\/santa\/(preflight|eventupload|ruledownload|postflight)\/([^/]+)$/.exec(path);
+    if (method === 'POST' && santaMatch) {
+      return handleSanta(request, env, host, santaMatch[1], decodeURIComponent(santaMatch[2]));
+    }
+
+    // 5. Chrome / Brave / Edge Self-Hosted ML Extension (served from R2)
+    if (method === 'GET' && path === '/ext/updates.xml') {
+      const settings = await db.loadSettings(env.DB);
+      const extId = settings.browser_extension_id.trim();
+      const ver = settings.browser_extension_version.trim() || '1.0.0';
+      if (!extId) return new Response('browser extension not configured', { status: 404 });
+      const xml =
+        `<?xml version='1.0' encoding='UTF-8'?>\n` +
+        `<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n` +
+        `  <app appid='${extId}'>\n` +
+        `    <updatecheck codebase='https://${host}/ext/focus-fortress-shield.crx' version='${ver}' />\n` +
+        `  </app>\n` +
+        `</gupdate>\n`;
+      return new Response(xml, {
+        status: 200,
+        headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' },
+      });
+    }
+    if (method === 'GET' && path === '/ext/focus-fortress-shield.crx') {
+      if (!env.ASSETS) return new Response('R2 ASSETS bucket not bound', { status: 404 });
+      const obj = await env.ASSETS.get('focus-fortress-shield.crx');
+      if (!obj) return new Response('CRX not found in R2', { status: 404 });
+      return new Response(obj.body, {
+        status: 200,
+        headers: {
+          'content-type': 'application/x-chrome-extension',
+          'cache-control': 'public, max-age=300',
+        },
+      });
+    }
+
+    // 6. Control Plane REST API
+    if (method === 'GET' && path === '/api/status') {
+      return handleStatus(env, host);
+    }
+    if (method === 'POST' && path === '/api/sessions') {
+      return handleCreateSession(request, env, host);
+    }
+    const sessMatch = /^\/api\/sessions\/([^/]+)$/.exec(path);
+    if (sessMatch && method === 'PUT') {
+      return handleUpdateSession(request, env, host, decodeURIComponent(sessMatch[1]));
+    }
+    if (sessMatch && method === 'DELETE') {
+      return handleDeleteSession(request, env, host, decodeURIComponent(sessMatch[1]));
+    }
+
+    if (method === 'POST' && path === '/api/blocklists') {
+      return handleCreateBlocklist(request, env);
+    }
+    const blMatch = /^\/api\/blocklists\/([^/]+)$/.exec(path);
+    if (blMatch && method === 'PUT') {
+      return handleUpdateBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
+    }
+    if (blMatch && method === 'DELETE') {
+      return handleDeleteBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
+    }
+
+    if (method === 'PUT' && path === '/api/settings') {
+      return handleUpdateSettings(request, env, host);
+    }
+    if (method === 'POST' && (path === '/api/devices/enroll' || path === '/api/enroll/device')) {
+      return handleEnrollDevice(request, env, host);
+    }
+    const discMatch = /^\/api\/devices\/([^/]+)\/discover$/.exec(path);
+    if (discMatch && method === 'POST') {
+      return handleDiscoverApps(request, env, decodeURIComponent(discMatch[1]));
+    }
+    if (method === 'POST' && path === '/api/reconcile') {
+      const authErr = checkAuth(env, request);
+      if (authErr) return authErr;
+      const force = url.searchParams.get('force') === '1';
+      const rec = await reconcileAllDevices(env, host, force);
+      return Response.json({ ok: true, ...rec });
+    }
+
+    return new Response('Not found', { status: 404 });
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const settings = await db.loadSettings(env.DB);
+    const host = settings.server_hostname || '';
+    const [blocklists, sessions] = await Promise.all([
+      db.listBlocklists(env.DB),
+      db.listSessions(env.DB),
+    ]);
+    const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+    await syncCloudflareGateway(env, eff).catch(() => false);
+    await reconcileAllDevices(env, host, false);
+  },
+};

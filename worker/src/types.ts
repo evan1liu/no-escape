@@ -1,0 +1,142 @@
+export interface Env {
+  DB: D1Database;
+  ASSETS?: R2Bucket;
+  APNS_CERT?: Fetcher;
+  APNS_TOPIC?: string;
+  ADMIN_TOKEN?: string;
+  MDM_CA_CERT?: string;
+  MDM_CA_KEY?: string;
+  CF_GATEWAY_ACCOUNT_ID?: string;
+  CF_GATEWAY_API_TOKEN?: string;
+  CF_GATEWAY_LIST_ID?: string;
+  CF_GATEWAY_RULE_ID?: string;
+  CF_GATEWAY_DOH_URL?: string;
+}
+
+export interface SantaRuleSpec {
+  rule_type: string; // SIGNINGID | TEAMID | BINARY | CDHASH | CERTIFICATE
+  identifier: string;
+  custom_msg?: string;
+}
+
+export interface Blocklist {
+  id: string;
+  name: string;
+  description: string;
+  domains: string[];
+  url_patterns: string[];
+  ios_bundle_ids: string[];
+  santa_rules: SantaRuleSpec[];
+  created_at: number;
+  updated_at: number;
+}
+
+export type SessionKind = 'instant' | 'recurring' | 'permanent';
+
+export interface Session {
+  id: string;
+  name: string;
+  kind: SessionKind;
+  blocklist_ids: string[];
+  all_websites: boolean;
+  devices: string[]; // ['all'] or specific platforms/udids
+  days: string[]; // ['Mon'..'Sun']
+  start_hhmm: string; // 'HH:MM'
+  end_hhmm: string; // 'HH:MM' or '24:00'
+  starts_at: number; // unix sec (for instant)
+  ends_at: number; // unix sec (for instant)
+  locked: boolean;
+  enabled: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DeviceRecord {
+  udid: string;
+  name: string;
+  platform: string; // macOS | iOS | iPadOS | Windows
+  topic: string;
+  token_hex: string;
+  push_magic: string;
+  last_seen: number;
+  last_policy_hash: string;
+  last_base_hash: string;
+  installed_apps_json: string;
+}
+
+export interface MdmCommandRecord {
+  command_uuid: string;
+  udid: string;
+  command_type: string;
+  payload_plist: string;
+  status: string;
+  created_at: number;
+  ack_at: number | null;
+  response_plist: string | null;
+}
+
+export interface AuditEvent {
+  id: number;
+  ts: number;
+  source: string;
+  device: string;
+  detail: string;
+}
+
+export interface AppSettings {
+  server_hostname: string;
+  timezone: string;
+  upstream_doh: string;
+  upstream_doh_fallback: string;
+  gateway_doh_url: string;
+  scheduled_domain_ttl_secs: number;
+  append_only_mode: boolean;
+  adult_shield_enabled: boolean;
+  adult_ios_filter: boolean;
+  adult_safesearch: boolean;
+  adult_no_incognito: boolean;
+  adult_safari_filter: boolean;
+  adult_safari_deny_urls: string[];
+  browser_extension_id: string;
+  browser_extension_version: string;
+  santa_team_id: string;
+  santa_extension_bundle_id: string;
+  hive_loopback_vpn_enabled: boolean;
+  infra_allow_domains: string[];
+  anti_bypass_domains: string[];
+  anti_bypass_url_patterns: string[];
+  anti_bypass_ios_bundles: string[];
+  anti_bypass_santa_rules: SantaRuleSpec[];
+}
+
+export interface ActiveSessionInfo {
+  id: string;
+  name: string;
+  kind: SessionKind;
+  locked: boolean;
+  all_websites: boolean;
+  blocklist_ids: string[];
+  ends_at_iso: string | null;
+  remaining_minutes: number | null;
+}
+
+export interface EffectiveState {
+  evaluated_at_iso: string;
+  local_time_str: string;
+  timezone: string;
+  active_sessions: ActiveSessionInfo[];
+  locked_session_ids: string[];
+  locked_blocklist_ids: string[];
+  all_websites_blocked: boolean;
+  blocked_domains: string[];
+  blocked_url_patterns: string[];
+  blocked_ios_bundle_ids: string[];
+  blocked_santa_rules: SantaRuleSpec[];
+  all_scheduled_domains: string[];
+  infra_allow_domains: string[];
+  next_transition_local: string | null;
+  next_transition_in_minutes: number | null;
+  ios_policy_hash: string;
+  santa_policy_hash: string;
+  overall_policy_hash: string;
+}

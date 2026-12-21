@@ -6,6 +6,9 @@
 /timelock-key
 /private-config
 /supervision-identity
+worker/wrangler.jsonc
+worker/node_modules
+worker/.wrangler
 config/policy.toml
 *.db
 *.db-wal
