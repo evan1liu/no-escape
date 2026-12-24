@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# install-vm.sh — One-command installer for your dedicated $0 Oracle Cloud Always-Free Focus VM
-# Run as root (sudo ./deploy/install-vm.sh) on the Focus VM after copying the focus-fortress folder.
+# install-vm.sh — Optional legacy Linux VPS installer for the Rust binary
+# (Recommended default is $0 zero-VM Cloudflare Workers — see worker/README.md.)
+# Run as root (sudo ./deploy/install-vm.sh) on your Linux VPS after building target/release/focus-fortress.
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"

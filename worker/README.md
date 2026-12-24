@@ -53,13 +53,26 @@ npx wrangler secret put ADMIN_TOKEN
 npx wrangler deploy
 ```
 
-Optional — upload the packed local ML Chrome/Brave/Edge shield to R2:
+### Optional: Self-Hosted Local ML NSFW Browser Shield (CRX3)
+
+> **Skip this unless you want forced Chrome/Brave/Edge on-device vision filtering.** Focus Fortress works completely without it (and Cloudflare Zero Trust Gateway Free + Safari/iOS built-in adult filters require no extension build).
+
+The signed `.crx` is not committed in Git because each self-hosted deployment signs with its own RSA key and Worker hostname. To build and host it on R2:
+
 ```bash
+# 1. Pack & sign extension/ locally with your Worker hostname (prints your 32-char EXT_ID)
+mkdir -p ../pki ../ext
+python3 ../scripts/pack-crx3.py ../extension ../pki/ext.key ../ext/focus-fortress-shield.crx \
+  --host focus-fortress.<your-subdomain>.workers.dev
+
+# 2. Upload the signed CRX3 to your R2 bucket
 npx wrangler r2 object put focus-fortress-assets/focus-fortress-shield.crx \
   --file ../ext/focus-fortress-shield.crx \
   --content-type application/x-chrome-extension \
   --remote
 ```
+
+Then paste the printed 32-character `EXT_ID` into **Settings → Browser Extension ID** in your Focus Fortress dashboard and enable **Adult Content Shield**.
 
 ## 4. Recommended: Connect Cloudflare Zero Trust Gateway Free (Unlimited DNS)
 
@@ -67,7 +80,11 @@ npx wrangler r2 object put focus-fortress-assets/focus-fortress-shield.crx \
 2. Create a Gateway Hostname List (`focus-fortress-active`) and a DNS block policy referencing that list (plus optionally enable the built-in **Adult Themes** category).
 3. Paste your Gateway DoH URL into Focus Fortress **Settings**, and optionally bind `CF_GATEWAY_ACCOUNT_ID`, `CF_GATEWAY_API_TOKEN`, and `CF_GATEWAY_LIST_ID` via `wrangler secret put` so the 1-minute Cron keeps your Gateway list synced automatically.
 
-## 5. Run Tests Locally
+## 5. Enroll Your Devices
+
+Follow [deploy/ENROLLMENT_GUIDE.md](../deploy/ENROLLMENT_GUIDE.md) for step-by-step macOS (zero wipe), Supervised iPhone/iPad, Windows, and optional Stage 2 `drand` timelock hardening.
+
+## 6. Run Tests Locally
 
 ```bash
 npm run typecheck

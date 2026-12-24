@@ -81,7 +81,7 @@ npx wrangler secret put ADMIN_TOKEN
 npx wrangler deploy
 ```
 
-Then open `https://focus-fortress.<your-subdomain>.workers.dev/`, create your Blocklists, click **Devices → Add Device** to download `.mobileconfig` / Windows `.ps1` profiles, and start your first Session.
+Then open `https://focus-fortress.<your-subdomain>.workers.dev/`, create your Blocklists, click **Devices → Add Device** to download `.mobileconfig` / Windows `.ps1` profiles, and start your first Session. See [deploy/ENROLLMENT_GUIDE.md](deploy/ENROLLMENT_GUIDE.md) for the full macOS (zero wipe), Supervised iPhone/iPad, Windows, optional local ML CRX3, and Stage 2 `drand` timelock walkthrough.
 
 ## License
 
