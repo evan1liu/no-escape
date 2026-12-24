@@ -2,7 +2,14 @@ import { generateDeviceP12 } from './crypto.ts';
 import * as db from './db.ts';
 import { decodeBase64Url, handleDohWire } from './doh.ts';
 import { syncCloudflareGateway } from './gateway.ts';
-import { handleMdmCheckin, handleMdmConnect, reconcileAllDevices, wakeDevice } from './mdm.ts';
+import {
+  handleMdmCheckin,
+  handleMdmConnect,
+  pushManagedAppUpdate,
+  reconcileAllDevices,
+  reconcileManagedAppFeeds,
+  wakeDevice,
+} from './mdm.ts';
 import { evaluatePolicy, normalizeDomain, verifyBlocklistEditAllowed } from './policy.ts';
 import * as profiles from './profiles.ts';
 import { handleSanta } from './santa.ts';
@@ -624,12 +631,34 @@ export default {
     if (discMatch && method === 'POST') {
       return handleDiscoverApps(request, env, decodeURIComponent(discMatch[1]));
     }
+    if (method === 'POST' && path === '/api/apps/install') {
+      const authErr = checkAuth(env, request);
+      if (authErr) return authErr;
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      try {
+        const res = await pushManagedAppUpdate(env, {
+          manifest_url: String(body.manifest_url || ''),
+          bundle_id: typeof body.bundle_id === 'string' ? body.bundle_id : undefined,
+          managed_config:
+            body.managed_config && typeof body.managed_config === 'object' && !Array.isArray(body.managed_config)
+              ? (body.managed_config as Record<string, string>)
+              : undefined,
+          udids: Array.isArray(body.udids) ? body.udids.map(String).filter(Boolean) : undefined,
+          platforms: Array.isArray(body.platforms) ? body.platforms.map(String).filter(Boolean) : undefined,
+          build: typeof body.build === 'number' ? body.build : undefined,
+        });
+        return Response.json({ ok: true, ...res });
+      } catch (e) {
+        return Response.json({ error: String(e) }, { status: 400 });
+      }
+    }
     if (method === 'POST' && path === '/api/reconcile') {
       const authErr = checkAuth(env, request);
       if (authErr) return authErr;
       const force = url.searchParams.get('force') === '1';
       const rec = await reconcileAllDevices(env, host, force);
-      return Response.json({ ok: true, ...rec });
+      const feedsUpdated = await reconcileManagedAppFeeds(env, force);
+      return Response.json({ ok: true, ...rec, feeds_updated: feedsUpdated });
     }
 
     return new Response('Not found', { status: 404 });
@@ -645,5 +674,6 @@ export default {
     const eff = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
     await syncCloudflareGateway(env, eff).catch(() => false);
     await reconcileAllDevices(env, host, false);
+    await reconcileManagedAppFeeds(env, false);
   },
 };

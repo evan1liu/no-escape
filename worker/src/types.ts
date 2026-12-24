@@ -83,6 +83,15 @@ export interface AuditEvent {
   detail: string;
 }
 
+export interface ManagedAppFeed {
+  bundle_id: string;
+  feed_url: string;
+  manifest_url: string;
+  platforms?: string[];
+  managed_config?: Record<string, string>;
+  last_pushed_build?: number;
+}
+
 export interface AppSettings {
   server_hostname: string;
   timezone: string;
@@ -107,6 +116,8 @@ export interface AppSettings {
   anti_bypass_url_patterns: string[];
   anti_bypass_ios_bundles: string[];
   anti_bypass_santa_rules: SantaRuleSpec[];
+  managed_app_feeds: ManagedAppFeed[];
+  managed_app_feeds_checked_at: number;
 }
 
 export interface ActiveSessionInfo {

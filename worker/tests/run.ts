@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildNxdomainResponse, clampResponseTtls, parseDnsQuestion } from '../src/doh.ts';
 import { buildPlistXml, parsePlistXml } from '../src/plist.ts';
+import { buildAppConfigCommand, buildInstallApplicationCommand } from '../src/profiles.ts';
 import {
   DEFAULT_SETTINGS,
   evaluatePolicy,
@@ -155,6 +156,29 @@ async function main() {
   assert.equal(back.Flag, true);
   assert.deepEqual(back.List, ['a', 'b']);
   assert.deepEqual(Array.from(back.Token as Uint8Array), [0xde, 0xad, 0xbe, 0xef]);
+
+  // 4. MDM InstallApplication + Managed App Configuration Plist Round-Trip
+  const appCmd = parsePlistXml(
+    buildInstallApplicationCommand('CMD-APP-1', 'https://example.com/app/manifest.plist'),
+  ) as Record<string, unknown>;
+  assert.equal(appCmd.CommandUUID, 'CMD-APP-1');
+  const appInner = appCmd.Command as Record<string, unknown>;
+  assert.equal(appInner.RequestType, 'InstallApplication');
+  assert.equal(appInner.ManifestURL, 'https://example.com/app/manifest.plist');
+  assert.equal(appInner.InstallAsManaged, true);
+  assert.equal(appInner.ChangeManagementState, 'Managed');
+  assert.equal(appInner.ManagementFlags, 0);
+
+  const cfgCmd = parsePlistXml(
+    buildAppConfigCommand('CMD-CFG-1', 'app.example.mobile', { server_url: 'https://edge.example.com' }),
+  ) as Record<string, unknown>;
+  assert.equal(cfgCmd.CommandUUID, 'CMD-CFG-1');
+  const cfgInner = cfgCmd.Command as Record<string, unknown>;
+  assert.equal(cfgInner.RequestType, 'Settings');
+  const cfgItem = (cfgInner.Settings as Array<Record<string, unknown>>)[0];
+  assert.equal(cfgItem.Item, 'ApplicationConfiguration');
+  assert.equal(cfgItem.Identifier, 'app.example.mobile');
+  assert.equal((cfgItem.Configuration as Record<string, unknown>).server_url, 'https://edge.example.com');
 
   console.log('ALL WORKER UNIT TESTS PASSED');
 }

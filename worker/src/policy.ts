@@ -79,6 +79,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   anti_bypass_url_patterns: [],
   anti_bypass_ios_bundles: [],
   anti_bypass_santa_rules: [],
+  managed_app_feeds: [],
+  managed_app_feeds_checked_at: 0,
 };
 
 const WEEKDAY_MAP: Record<string, number> = {

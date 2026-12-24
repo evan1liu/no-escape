@@ -426,3 +426,113 @@ export async function reconcileAllDevices(
 
   return { devices_checked: devices.length, pushed, errors };
 }
+
+export interface PushManagedAppOptions {
+  manifest_url: string;
+  bundle_id?: string;
+  managed_config?: Record<string, string>;
+  udids?: string[];
+  platforms?: string[];
+  build?: number;
+}
+
+export async function pushManagedAppUpdate(
+  env: Env,
+  opts: PushManagedAppOptions,
+): Promise<{ devices_queued: number; pushed: number; errors: string[] }> {
+  const manifestUrl = String(opts.manifest_url || '').trim();
+  if (!manifestUrl.startsWith('https://')) {
+    throw new Error('manifest_url must be an https:// URL');
+  }
+  const platforms = new Set((opts.platforms?.length ? opts.platforms : ['iOS', 'iPadOS']).map((p) => p.toLowerCase()));
+  const udidFilter = opts.udids?.length ? new Set(opts.udids) : null;
+  const devices = await db.listDevices(env.DB);
+  let devicesQueued = 0;
+  let pushed = 0;
+  const errors: string[] = [];
+
+  for (const dev of devices) {
+    if (udidFilter && !udidFilter.has(dev.udid)) continue;
+    if (!udidFilter && !platforms.has(dev.platform.toLowerCase())) continue;
+
+    const appUuid = uuidUpper();
+    const label = opts.bundle_id
+      ? `InstallApplication:${opts.bundle_id}${opts.build ? `@${opts.build}` : ''}`
+      : 'InstallApplication';
+    await db.queueMdmCommand(
+      env.DB,
+      dev.udid,
+      appUuid,
+      label,
+      profiles.buildInstallApplicationCommand(appUuid, manifestUrl),
+    );
+    if (opts.bundle_id && opts.managed_config && Object.keys(opts.managed_config).length > 0) {
+      const cfgUuid = uuidUpper();
+      await db.queueMdmCommand(
+        env.DB,
+        dev.udid,
+        cfgUuid,
+        `Settings:AppConfig:${opts.bundle_id}`,
+        profiles.buildAppConfigCommand(cfgUuid, opts.bundle_id, opts.managed_config),
+      );
+    }
+    devicesQueued++;
+    await db.recordEvent(env.DB, 'mdm_app_push', dev.udid, `Queued ${label}`);
+
+    if (dev.token_hex && dev.push_magic) {
+      try {
+        await wakeDevice(env, dev.token_hex, dev.push_magic, dev.topic);
+        await db.recordEvent(env.DB, 'apns_wake', dev.udid, `APNs wake sent for ${label}`);
+        pushed++;
+      } catch (e) {
+        const msg = `${dev.name || dev.udid}: ${String(e)}`;
+        errors.push(msg);
+        await db.recordEvent(env.DB, 'apns_error', dev.udid, msg);
+      }
+    }
+  }
+
+  return { devices_queued: devicesQueued, pushed, errors };
+}
+
+export async function reconcileManagedAppFeeds(env: Env, force = false): Promise<number> {
+  const settings = await db.loadSettings(env.DB);
+  const feeds = Array.isArray(settings.managed_app_feeds) ? settings.managed_app_feeds : [];
+  if (feeds.length === 0) return 0;
+
+  const now = Math.floor(Date.now() / 1000);
+  if (!force && now - (settings.managed_app_feeds_checked_at || 0) < 300) return 0;
+
+  let updatedCount = 0;
+  const nextFeeds = feeds.map((f) => ({ ...f }));
+  for (const feed of nextFeeds) {
+    if (!feed.feed_url?.startsWith('https://') || !feed.manifest_url?.startsWith('https://')) continue;
+    try {
+      const res = await fetch(feed.feed_url, { headers: { 'cache-control': 'no-cache' } });
+      if (!res.ok) continue;
+      const body = (await res.json()) as { build?: number };
+      const build = Number(body?.build || 0);
+      if (build > 0 && (force || build > Number(feed.last_pushed_build || 0))) {
+        const out = await pushManagedAppUpdate(env, {
+          manifest_url: feed.manifest_url,
+          bundle_id: feed.bundle_id,
+          managed_config: feed.managed_config,
+          platforms: feed.platforms,
+          build,
+        });
+        if (out.devices_queued > 0) {
+          feed.last_pushed_build = build;
+          updatedCount++;
+        }
+      }
+    } catch (e) {
+      await db.recordEvent(env.DB, 'mdm_app_feed_error', feed.bundle_id || 'app', String(e));
+    }
+  }
+
+  await db.saveSettingsPatch(env.DB, {
+    managed_app_feeds: nextFeeds,
+    managed_app_feeds_checked_at: now,
+  });
+  return updatedCount;
+}

@@ -440,6 +440,39 @@ export function buildRemoveProfileCommand(commandUuid: string, identifier: strin
   });
 }
 
+export function buildInstallApplicationCommand(commandUuid: string, manifestUrl: string): string {
+  return buildPlistXml({
+    CommandUUID: commandUuid,
+    Command: {
+      RequestType: 'InstallApplication',
+      ManifestURL: manifestUrl,
+      InstallAsManaged: true,
+      ChangeManagementState: 'Managed',
+      ManagementFlags: 0,
+    },
+  });
+}
+
+export function buildAppConfigCommand(
+  commandUuid: string,
+  bundleId: string,
+  config: Record<string, string>,
+): string {
+  return buildPlistXml({
+    CommandUUID: commandUuid,
+    Command: {
+      RequestType: 'Settings',
+      Settings: [
+        {
+          Item: 'ApplicationConfiguration',
+          Identifier: bundleId,
+          Configuration: config,
+        },
+      ],
+    },
+  });
+}
+
 export function buildInstalledAppsCommand(commandUuid: string): string {
   return buildPlistXml({
     CommandUUID: commandUuid,
