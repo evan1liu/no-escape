@@ -504,12 +504,33 @@ async function handleDiscoverApps(request: Request, env: Env, udid: string): Pro
   return Response.json({ ok: true, queued: cmdUuid, woke, wake_error: wakeError });
 }
 
+function apiCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '*';
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'access-control-allow-headers': 'Authorization, X-Fortress-Token, Content-Type',
+    'access-control-expose-headers': 'Content-Disposition',
+    vary: 'Origin',
+  };
+}
+
+function withApiCors(req: Request, res: Response): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(apiCorsHeaders(req))) headers.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const host = url.host;
     const method = request.method.toUpperCase();
+
+    if (method === 'OPTIONS' && path.startsWith('/api/')) {
+      return new Response(null, { status: 204, headers: apiCorsHeaders(request) });
+    }
 
     // 1. Dashboard UI
     if (method === 'GET' && (path === '/' || path === '/index.html')) {
@@ -595,70 +616,74 @@ export default {
       });
     }
 
-    // 6. Control Plane REST API
-    if (method === 'GET' && path === '/api/status') {
-      return handleStatus(env, host);
-    }
-    if (method === 'POST' && path === '/api/sessions') {
-      return handleCreateSession(request, env, host);
-    }
-    const sessMatch = /^\/api\/sessions\/([^/]+)$/.exec(path);
-    if (sessMatch && method === 'PUT') {
-      return handleUpdateSession(request, env, host, decodeURIComponent(sessMatch[1]));
-    }
-    if (sessMatch && method === 'DELETE') {
-      return handleDeleteSession(request, env, host, decodeURIComponent(sessMatch[1]));
-    }
-
-    if (method === 'POST' && path === '/api/blocklists') {
-      return handleCreateBlocklist(request, env);
-    }
-    const blMatch = /^\/api\/blocklists\/([^/]+)$/.exec(path);
-    if (blMatch && method === 'PUT') {
-      return handleUpdateBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
-    }
-    if (blMatch && method === 'DELETE') {
-      return handleDeleteBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
-    }
-
-    if (method === 'PUT' && path === '/api/settings') {
-      return handleUpdateSettings(request, env, host);
-    }
-    if (method === 'POST' && (path === '/api/devices/enroll' || path === '/api/enroll/device')) {
-      return handleEnrollDevice(request, env, host);
-    }
-    const discMatch = /^\/api\/devices\/([^/]+)\/discover$/.exec(path);
-    if (discMatch && method === 'POST') {
-      return handleDiscoverApps(request, env, decodeURIComponent(discMatch[1]));
-    }
-    if (method === 'POST' && path === '/api/apps/install') {
-      const authErr = checkAuth(env, request);
-      if (authErr) return authErr;
-      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-      try {
-        const res = await pushManagedAppUpdate(env, {
-          manifest_url: String(body.manifest_url || ''),
-          bundle_id: typeof body.bundle_id === 'string' ? body.bundle_id : undefined,
-          managed_config:
-            body.managed_config && typeof body.managed_config === 'object' && !Array.isArray(body.managed_config)
-              ? (body.managed_config as Record<string, string>)
-              : undefined,
-          udids: Array.isArray(body.udids) ? body.udids.map(String).filter(Boolean) : undefined,
-          platforms: Array.isArray(body.platforms) ? body.platforms.map(String).filter(Boolean) : undefined,
-          build: typeof body.build === 'number' ? body.build : undefined,
-        });
-        return Response.json({ ok: true, ...res });
-      } catch (e) {
-        return Response.json({ error: String(e) }, { status: 400 });
-      }
-    }
-    if (method === 'POST' && path === '/api/reconcile') {
-      const authErr = checkAuth(env, request);
-      if (authErr) return authErr;
-      const force = url.searchParams.get('force') === '1';
-      const rec = await reconcileAllDevices(env, host, force);
-      const feedsUpdated = await reconcileManagedAppFeeds(env, force);
-      return Response.json({ ok: true, ...rec, feeds_updated: feedsUpdated });
+    // 6. Control Plane REST API (CORS-enabled for embedded add-on hosts)
+    if (path.startsWith('/api/')) {
+      const apiRes = await (async (): Promise<Response | null> => {
+        if (method === 'GET' && path === '/api/status') {
+          return handleStatus(env, host);
+        }
+        if (method === 'POST' && path === '/api/sessions') {
+          return handleCreateSession(request, env, host);
+        }
+        const sessMatch = /^\/api\/sessions\/([^/]+)$/.exec(path);
+        if (sessMatch && method === 'PUT') {
+          return handleUpdateSession(request, env, host, decodeURIComponent(sessMatch[1]));
+        }
+        if (sessMatch && method === 'DELETE') {
+          return handleDeleteSession(request, env, host, decodeURIComponent(sessMatch[1]));
+        }
+        if (method === 'POST' && path === '/api/blocklists') {
+          return handleCreateBlocklist(request, env);
+        }
+        const blMatch = /^\/api\/blocklists\/([^/]+)$/.exec(path);
+        if (blMatch && method === 'PUT') {
+          return handleUpdateBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
+        }
+        if (blMatch && method === 'DELETE') {
+          return handleDeleteBlocklist(request, env, host, decodeURIComponent(blMatch[1]));
+        }
+        if (method === 'PUT' && path === '/api/settings') {
+          return handleUpdateSettings(request, env, host);
+        }
+        if (method === 'POST' && (path === '/api/devices/enroll' || path === '/api/enroll/device')) {
+          return handleEnrollDevice(request, env, host);
+        }
+        const discMatch = /^\/api\/devices\/([^/]+)\/discover$/.exec(path);
+        if (discMatch && method === 'POST') {
+          return handleDiscoverApps(request, env, decodeURIComponent(discMatch[1]));
+        }
+        if (method === 'POST' && path === '/api/apps/install') {
+          const authErr = checkAuth(env, request);
+          if (authErr) return authErr;
+          const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+          try {
+            const res = await pushManagedAppUpdate(env, {
+              manifest_url: String(body.manifest_url || ''),
+              bundle_id: typeof body.bundle_id === 'string' ? body.bundle_id : undefined,
+              managed_config:
+                body.managed_config && typeof body.managed_config === 'object' && !Array.isArray(body.managed_config)
+                  ? (body.managed_config as Record<string, string>)
+                  : undefined,
+              udids: Array.isArray(body.udids) ? body.udids.map(String).filter(Boolean) : undefined,
+              platforms: Array.isArray(body.platforms) ? body.platforms.map(String).filter(Boolean) : undefined,
+              build: typeof body.build === 'number' ? body.build : undefined,
+            });
+            return Response.json({ ok: true, ...res });
+          } catch (e) {
+            return Response.json({ error: String(e) }, { status: 400 });
+          }
+        }
+        if (method === 'POST' && path === '/api/reconcile') {
+          const authErr = checkAuth(env, request);
+          if (authErr) return authErr;
+          const force = url.searchParams.get('force') === '1';
+          const rec = await reconcileAllDevices(env, host, force);
+          const feedsUpdated = await reconcileManagedAppFeeds(env, force);
+          return Response.json({ ok: true, ...rec, feeds_updated: feedsUpdated });
+        }
+        return null;
+      })();
+      if (apiRes) return withApiCors(request, apiRes);
     }
 
     return new Response('Not found', { status: 404 });
