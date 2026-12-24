@@ -157,7 +157,15 @@ async function main() {
   assert.deepEqual(back.List, ['a', 'b']);
   assert.deepEqual(Array.from(back.Token as Uint8Array), [0xde, 0xad, 0xbe, 0xef]);
 
-  // 4. MDM InstallApplication + Managed App Configuration Plist Round-Trip
+  // 4. MDM InstallApplication (adopt + actual install) + Managed App Configuration Plist Round-Trip
+  const adoptCmd = parsePlistXml(
+    buildInstallApplicationCommand('CMD-APP-ADOPT', 'https://example.com/app/manifest.plist', true),
+  ) as Record<string, unknown>;
+  const adoptInner = adoptCmd.Command as Record<string, unknown>;
+  assert.equal(adoptInner.RequestType, 'InstallApplication');
+  assert.equal(adoptInner.InstallAsManaged, true);
+  assert.equal(adoptInner.ChangeManagementState, 'Managed');
+
   const appCmd = parsePlistXml(
     buildInstallApplicationCommand('CMD-APP-1', 'https://example.com/app/manifest.plist'),
   ) as Record<string, unknown>;
@@ -165,8 +173,7 @@ async function main() {
   const appInner = appCmd.Command as Record<string, unknown>;
   assert.equal(appInner.RequestType, 'InstallApplication');
   assert.equal(appInner.ManifestURL, 'https://example.com/app/manifest.plist');
-  assert.equal(appInner.InstallAsManaged, true);
-  assert.equal(appInner.ChangeManagementState, 'Managed');
+  assert.equal(appInner.ChangeManagementState, undefined);
   assert.equal(appInner.ManagementFlags, 0);
 
   const cfgCmd = parsePlistXml(

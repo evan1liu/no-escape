@@ -440,16 +440,23 @@ export function buildRemoveProfileCommand(commandUuid: string, identifier: strin
   });
 }
 
-export function buildInstallApplicationCommand(commandUuid: string, manifestUrl: string): string {
+export function buildInstallApplicationCommand(
+  commandUuid: string,
+  manifestUrl: string,
+  adoptOnly = false,
+): string {
+  const cmd: Record<string, PlistValue> = {
+    RequestType: 'InstallApplication',
+    ManifestURL: manifestUrl,
+    ManagementFlags: 0,
+  };
+  if (adoptOnly) {
+    cmd.InstallAsManaged = true;
+    cmd.ChangeManagementState = 'Managed';
+  }
   return buildPlistXml({
     CommandUUID: commandUuid,
-    Command: {
-      RequestType: 'InstallApplication',
-      ManifestURL: manifestUrl,
-      InstallAsManaged: true,
-      ChangeManagementState: 'Managed',
-      ManagementFlags: 0,
-    },
+    Command: cmd,
   });
 }
 

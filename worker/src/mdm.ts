@@ -455,16 +455,26 @@ export async function pushManagedAppUpdate(
     if (udidFilter && !udidFilter.has(dev.udid)) continue;
     if (!udidFilter && !platforms.has(dev.platform.toLowerCase())) continue;
 
-    const appUuid = uuidUpper();
     const label = opts.bundle_id
       ? `InstallApplication:${opts.bundle_id}${opts.build ? `@${opts.build}` : ''}`
       : 'InstallApplication';
+    // Step 1: convert an existing unmanaged install to Managed (Apple MDM does not download the IPA on ChangeManagementState).
+    const adoptUuid = uuidUpper();
+    await db.queueMdmCommand(
+      env.DB,
+      dev.udid,
+      adoptUuid,
+      `${label}:adopt`,
+      profiles.buildInstallApplicationCommand(adoptUuid, manifestUrl, true),
+    );
+    // Step 2: download & silently install/update the IPA from ManifestURL on the now-managed app.
+    const appUuid = uuidUpper();
     await db.queueMdmCommand(
       env.DB,
       dev.udid,
       appUuid,
       label,
-      profiles.buildInstallApplicationCommand(appUuid, manifestUrl),
+      profiles.buildInstallApplicationCommand(appUuid, manifestUrl, false),
     );
     if (opts.bundle_id && opts.managed_config && Object.keys(opts.managed_config).length > 0) {
       const cfgUuid = uuidUpper();
