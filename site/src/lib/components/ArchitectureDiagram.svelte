@@ -68,6 +68,7 @@
 
 <style>
 	.arch-wrap {
+		color-scheme: dark;
 		width: 100%;
 		display: flex;
 		flex-direction: column;
@@ -83,8 +84,9 @@
 	}
 
 	.arch-node {
-		background: var(--surface);
-		border: 1px solid var(--hairline);
+		background-color: var(--surface, #0d1118);
+		border: 1px solid rgba(255, 255, 255, 0.11);
+		box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 		border-radius: 18px;
 		padding: 24px 22px;
 		display: flex;
@@ -97,7 +99,8 @@
 
 	.arch-node-core {
 		border-color: rgba(110, 168, 254, 0.36);
-		background: linear-gradient(180deg, rgba(110, 168, 254, 0.08) 0%, var(--surface) 100%);
+		background: linear-gradient(180deg, rgba(110, 168, 254, 0.09) 0%, var(--surface, #0d1118) 100%);
+		background-color: var(--surface, #0d1118);
 	}
 
 	.node-icons {
@@ -111,8 +114,8 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 10px;
-		background: var(--surface-2);
-		border: 1px solid var(--hairline);
+		background-color: var(--surface-2, #121723);
+		border: 1px solid var(--hairline, rgba(255, 255, 255, 0.08));
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -126,21 +129,21 @@
 		font-size: 24px;
 		font-weight: 800;
 		letter-spacing: -0.03em;
-		color: var(--verified);
+		color: var(--verified, #4ade80);
 		margin-bottom: 4px;
 	}
 
 	.node-title {
 		font-size: 16.5px;
 		font-weight: 700;
-		color: var(--fg);
+		color: var(--fg, #f3f6fc);
 		letter-spacing: -0.02em;
 		line-height: 1.2;
 	}
 
 	.node-sub {
 		font-size: 13px;
-		color: var(--fg-secondary);
+		color: var(--fg-secondary, #9aa6be);
 		line-height: 1.4;
 	}
 
@@ -156,7 +159,7 @@
 	.arrow-label {
 		font-size: 11px;
 		font-weight: 600;
-		color: var(--fg-muted);
+		color: var(--fg-muted, #8793ac);
 		white-space: nowrap;
 	}
 
@@ -185,8 +188,8 @@
 		gap: 14px;
 		padding: 16px 20px;
 		border-radius: 16px;
-		background: var(--surface);
-		border: 1px dashed rgba(255, 255, 255, 0.16);
+		background-color: var(--surface, #0d1118);
+		border: 1px dashed rgba(255, 255, 255, 0.18);
 		text-align: left;
 	}
 
@@ -196,12 +199,12 @@
 		align-items: center;
 		gap: 6px 10px;
 		font-size: 13.5px;
-		color: var(--fg-secondary);
+		color: var(--fg-secondary, #9aa6be);
 		line-height: 1.4;
 	}
 
 	.drand-copy strong {
-		color: var(--fg);
+		color: var(--fg, #f3f6fc);
 		font-weight: 600;
 	}
 
@@ -212,9 +215,9 @@
 		letter-spacing: 0.04em;
 		padding: 2px 8px;
 		border-radius: 999px;
-		background: var(--surface-2);
-		border: 1px solid var(--hairline-strong);
-		color: var(--fg-secondary);
+		background-color: var(--surface-2, #121723);
+		border: 1px solid var(--hairline-strong, rgba(255, 255, 255, 0.16));
+		color: var(--fg-secondary, #9aa6be);
 	}
 
 	@media (max-width: 880px) {

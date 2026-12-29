@@ -7,7 +7,9 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "verify:dark-mode": "node scripts/check-dark-mode.mjs",
+    "test": "npm run verify:dark-mode"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.8",

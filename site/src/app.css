@@ -1,4 +1,5 @@
 :root {
+	color-scheme: dark;
 	--bg: #07090e;
 	--surface: #0d1118;
 	--surface-2: #121723;
@@ -7,7 +8,7 @@
 	--hairline-strong: rgba(255, 255, 255, 0.16);
 	--fg: #f3f6fc;
 	--fg-secondary: #9aa6be;
-	--fg-muted: #76829b;
+	--fg-muted: #8793ac;
 	--accent: #6ea8fe;
 	--accent-hover: #8bb9fe;
 	--accent-ink: #07090e;
