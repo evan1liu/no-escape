@@ -54,10 +54,8 @@
 	<!-- Starting Path Selector -->
 	<div class="setup-block">
 		<div class="block-head">
-			<h3 class="block-title">1. Deploy your private Worker</h3>
-			<p class="block-desc">
-				Runs on your own free Cloudflare account with D1 SQLite, R2, and native mTLS APNs. Zero VPS required.
-			</p>
+			<h3 class="block-title">1. Deploy your Cloudflare Worker</h3>
+			<p class="block-desc">Free Cloudflare account · D1, R2, and mTLS APNs · zero VPS.</p>
 		</div>
 
 		<div class="segmented" role="tablist" aria-label="Deployment path">
@@ -78,7 +76,7 @@
 				class={['seg-btn', { active: activePath === 'mdm' }]}
 				onclick={() => selectPath('mdm')}
 			>
-				<span class="seg-label">Full Bulletproof Apple MDM</span>
+				<span class="seg-label">Full Apple MDM</span>
 				<span class="seg-meta">iPhone, iPad, Mac</span>
 			</button>
 		</div>
@@ -86,12 +84,10 @@
 		<div class="surface-card" role="tabpanel">
 			{#if activePath === 'quick'}
 				<div class="panel-header">
-					<div>
-						<h4 class="panel-title">Start without Apple certificates</h4>
-						<p class="panel-lead">
-							Deploy your Worker with one click or a single CLI flag to immediately enforce DNS blocking, macOS Santa app blocking, and Windows lockdown. You can add Apple MDM later at any time.
-						</p>
-					</div>
+					<h4 class="panel-title">Start without Apple certificates</h4>
+					<p class="panel-lead">
+						Enforce DNS, macOS Santa, and Windows immediately. Add Apple MDM later anytime.
+					</p>
 				</div>
 
 				<div class="quick-actions">
@@ -113,19 +109,17 @@
 				/>
 
 				<p class="panel-footnote">
-					Recommended for <span class="tabular">3+</span> devices: connect Cloudflare Zero Trust Gateway Free in Settings for unlimited daily DoH queries and built-in Adult Themes filtering so raw DNS never crosses Workers Free's <span class="tabular">100,000</span> requests/day cap.
+					For <span class="tabular">3+</span> devices, connect Cloudflare Gateway Free in Settings for unlimited daily DoH queries.
 				</p>
 			{:else}
 				<div class="panel-header">
-					<div>
-						<h4 class="panel-title">Full Apple MDM with native mTLS APNs</h4>
-						<p class="panel-lead">
-							Automates D1, R2, your private MDM CA, and the free annual Apple Push Certificate via
-							<a href="https://mdmcert.download" target="_blank" rel="noopener noreferrer">mdmcert.download ↗</a>
-							and
-							<a href="https://identity.apple.com/pushcert/" target="_blank" rel="noopener noreferrer">identity.apple.com/pushcert ↗</a>.
-						</p>
-					</div>
+					<h4 class="panel-title">Full Apple MDM with native mTLS APNs</h4>
+					<p class="panel-lead">
+						Automates D1, R2, MDM CA, and the free Apple Push Certificate via
+						<a href="https://mdmcert.download" target="_blank" rel="noopener noreferrer">mdmcert.download ↗</a>
+						and
+						<a href="https://identity.apple.com/pushcert/" target="_blank" rel="noopener noreferrer">identity.apple.com/pushcert ↗</a>.
+					</p>
 				</div>
 
 				<div class="cmd-group">
@@ -138,7 +132,7 @@
 						/>
 					</div>
 					<div class="cmd-item">
-						<span class="cmd-caption">Upgrade an existing Quick Start deployment</span>
+						<span class="cmd-caption">Upgrade an existing Quick Start</span>
 						<CopyCommand
 							command="./scripts/setup.sh --add-mdm"
 							variant="inset"
@@ -148,7 +142,7 @@
 				</div>
 
 				<p class="panel-footnote">
-					Back up your generated <code>apns.pem</code>, <code>apns.key</code>, <code>ca.crt</code>, and <code>ca.key</code> offline. Cloudflare Worker secrets and mTLS certificates are write-only and cannot be downloaded back.
+					Back up <code>apns.pem</code>, <code>apns.key</code>, <code>ca.crt</code>, and <code>ca.key</code> offline — Worker secrets are write-only.
 				</p>
 			{/if}
 		</div>
@@ -158,9 +152,7 @@
 	<div class="setup-block">
 		<div class="block-head">
 			<h3 class="block-title">2. Enroll your devices</h3>
-			<p class="block-desc">
-				Open your deployed dashboard, create reusable Blocklists, and add each device below.
-			</p>
+			<p class="block-desc">Open your dashboard, pick a Blocklist, and add each device.</p>
 		</div>
 
 		<div class="device-tabs" role="tablist" aria-label="Platform enrollment guide">
@@ -171,9 +163,9 @@
 				class={['tab-btn', { active: activeDevice === 'mac' }]}
 				onclick={() => selectDevice('mac')}
 			>
-				<Icon name="laptop" size={16} />
+				<img src="/icons/santa.png" alt="" class="tab-img santa" />
 				<span>Mac</span>
-				<span class="tab-time tabular">~10 min</span>
+				<span class="tab-time tabular">~10m</span>
 			</button>
 			<button
 				type="button"
@@ -182,9 +174,9 @@
 				class={['tab-btn', { active: activeDevice === 'ios' }]}
 				onclick={() => selectDevice('ios')}
 			>
-				<Icon name="smartphone" size={16} />
+				<img src="/icons/apple.svg" alt="" class="tab-img" />
 				<span>iPhone &amp; iPad</span>
-				<span class="tab-time tabular">~45 min</span>
+				<span class="tab-time tabular">~45m</span>
 			</button>
 			<button
 				type="button"
@@ -193,9 +185,9 @@
 				class={['tab-btn', { active: activeDevice === 'windows' }]}
 				onclick={() => selectDevice('windows')}
 			>
-				<Icon name="monitor" size={16} />
+				<img src="/icons/windows.svg" alt="" class="tab-img" />
 				<span>Windows</span>
-				<span class="tab-time tabular">~5 min</span>
+				<span class="tab-time tabular">~5m</span>
 			</button>
 			<button
 				type="button"
@@ -204,8 +196,8 @@
 				class={['tab-btn', { active: activeDevice === 'stage2' }]}
 				onclick={() => selectDevice('stage2')}
 			>
-				<Icon name="clock" size={16} />
-				<span>Stage 2 Timelock</span>
+				<img src="/icons/drand.svg" alt="" class="tab-img" />
+				<span>Stage 2</span>
 				<span class="tab-time">Optional</span>
 			</button>
 		</div>
@@ -215,7 +207,7 @@
 				<div class="panel-header">
 					<h4 class="panel-title">macOS — Zero Wipe (<span class="tabular">~10 min</span>)</h4>
 					<p class="panel-lead">
-						Locks encrypted DoH DNS, browser policies, and North Pole Security Santa behind macOS System Integrity Protection without erasing your Mac.
+						SIP-locked DoH DNS, browser policies, and North Pole Security Santa.
 					</p>
 				</div>
 
@@ -224,9 +216,9 @@
 						<span class="step-num tabular">1</span>
 						<div class="step-body">
 							<p class="step-text">
-								Install open-source
-								<a href="https://github.com/northpolesec/santa/releases" target="_blank" rel="noopener noreferrer">North Pole Security Santa (.pkg) ↗</a>.
-								Optionally inspect exact desktop app identifiers to add to your Blocklist:
+								Install
+								<a href="https://github.com/northpolesec/santa/releases" target="_blank" rel="noopener noreferrer">North Pole Security Santa (.pkg) ↗</a>
+								and optionally inspect desktop app IDs:
 							</p>
 							<CopyCommand
 								command="./scripts/mac-inspect-apps.sh /Applications/Discord.app /Applications/Telegram.app"
@@ -239,7 +231,7 @@
 						<span class="step-num tabular">2</span>
 						<div class="step-body">
 							<p class="step-text">
-								Open your No Escape dashboard, go to <strong>Devices</strong>, add a macOS device, and download your signed <code>00-mdm-enroll-&lt;name&gt;.mobileconfig</code> profile.
+								In your dashboard, add a macOS device and download <code>00-mdm-enroll-&lt;name&gt;.mobileconfig</code>.
 							</p>
 						</div>
 					</li>
@@ -247,7 +239,7 @@
 						<span class="step-num tabular">3</span>
 						<div class="step-body">
 							<p class="step-text">
-								Double-click the downloaded <code>.mobileconfig</code> file, then open <strong>System Settings</strong>, go to <strong>General</strong> and <strong>Device Management</strong>, and approve installation. Within <span class="tabular">60</span> seconds, your Worker pushes the SIP-protected base profile and browser policies.
+								Approve it in <strong>System Settings → General → Device Management</strong>. Base profile and policies sync within <span class="tabular">60s</span>.
 							</p>
 						</div>
 					</li>
@@ -255,7 +247,7 @@
 						<span class="step-num tabular">4</span>
 						<div class="step-body">
 							<p class="step-text">
-								Verify enforcement — profile removal must fail under SIP, and <code>santactl status</code> should report your Worker sync endpoint:
+								Verify SIP lock (removal must fail) and check <code>santactl status</code>:
 							</p>
 							<CopyCommand
 								command="sudo profiles remove -identifier dev.noescape.macos.base"
@@ -269,14 +261,14 @@
 				<div class="panel-header">
 					<h4 class="panel-title">iPhone &amp; iPad — Supervised Mode (<span class="tabular">~45 min</span> one-time)</h4>
 					<p class="panel-lead">
-						Removes DNS, VPN, clock, and Settings off-switches at the operating-system level and dynamically hides blocked apps during active sessions.
+						Removes DNS, VPN, clock, and erase off-switches and hides blocked apps natively.
 					</p>
 				</div>
 
 				<div class="inset-note">
-					<span class="note-icon info"><Icon name="info" size={17} /></span>
+					<span class="note-icon info"><Icon name="info" size={16} /></span>
 					<p class="note-text">
-						<strong>Why Apple requires a one-time USB setup:</strong> Apple restricts Supervised Mode to physical USB preparation with free Apple Configurator so websites cannot silently install non-removable locks on someone else's phone. Your data is restored right back from your backup.
+						<strong>One-time USB setup:</strong> Apple requires free Apple Configurator to enable Supervised Mode. Your backup restores all apps and data.
 					</p>
 				</div>
 
@@ -285,7 +277,7 @@
 						<span class="step-num tabular">1</span>
 						<div class="step-body">
 							<p class="step-text">
-								Back up your iPhone or iPad via <strong>Finder</strong> (encrypted local backup) or <strong>iCloud</strong> before starting.
+								Back up via <strong>Finder</strong> (encrypted) or <strong>iCloud</strong>.
 							</p>
 						</div>
 					</li>
@@ -293,7 +285,7 @@
 						<span class="step-num tabular">2</span>
 						<div class="step-body">
 							<p class="step-text">
-								In your No Escape dashboard, go to <strong>Devices</strong>, add an iOS / iPadOS device, and download <code>00-mdm-enroll-&lt;name&gt;.mobileconfig</code>.
+								Add an iOS device in your dashboard and download <code>00-mdm-enroll-&lt;name&gt;.mobileconfig</code>.
 							</p>
 						</div>
 					</li>
@@ -301,7 +293,7 @@
 						<span class="step-num tabular">3</span>
 						<div class="step-body">
 							<p class="step-text">
-								Connect your device via USB and open free <strong>Apple Configurator</strong> (Mac App Store). Click <strong>Prepare</strong> and choose <strong>Manual Configuration</strong>. Check <strong>Supervise devices</strong> and uncheck <strong>Allow devices to pair with other computers</strong>.
+								In <strong>Apple Configurator</strong>, click <strong>Prepare → Manual</strong>, check <strong>Supervise devices</strong>, and uncheck pairing with other computers.
 							</p>
 						</div>
 					</li>
@@ -309,7 +301,7 @@
 						<span class="step-num tabular">4</span>
 						<div class="step-body">
 							<p class="step-text">
-								Install your downloaded <code>.mobileconfig</code> during supervision (or immediately after setup completes), then restore your Finder or iCloud backup.
+								Install the <code>.mobileconfig</code> profile, then restore your backup.
 							</p>
 						</div>
 					</li>
@@ -317,7 +309,7 @@
 						<span class="step-num tabular">5</span>
 						<div class="step-body">
 							<p class="step-text">
-								Verify in Settings under <strong>VPN &amp; Device Management</strong> that the profile shows <code>Cannot Be Removed</code> and Encrypted DNS enforces <code>ProhibitDisablement</code> across Wi-Fi and cellular.
+								Confirm <code>Cannot Be Removed</code> under <strong>Settings → VPN &amp; Device Management</strong>.
 							</p>
 						</div>
 					</li>
@@ -326,7 +318,7 @@
 				<div class="panel-header">
 					<h4 class="panel-title">Windows — Zero Wipe (<span class="tabular">~5 min</span>)</h4>
 					<p class="panel-lead">
-						Applies machine-wide <code>HKLM</code> browser policies and Windows Firewall rules without erasing Windows.
+						Machine-wide <code>HKLM</code> browser policies and Windows Firewall rules.
 					</p>
 				</div>
 
@@ -335,7 +327,7 @@
 						<span class="step-num tabular">1</span>
 						<div class="step-body">
 							<p class="step-text">
-								In your No Escape dashboard, open <strong>Devices</strong>, select Windows, and download your pre-filled PowerShell script — or run <code>scripts/windows-lockdown.ps1</code> directly as Administrator:
+								Run <code>scripts/windows-lockdown.ps1</code> as Administrator:
 							</p>
 							<CopyCommand
 								command={'.\\scripts\\windows-lockdown.ps1 -FocusHost "no-escape.<your-subdomain>.workers.dev"'}
@@ -348,7 +340,7 @@
 						<span class="step-num tabular">2</span>
 						<div class="step-body">
 							<p class="step-text">
-								Point Windows Encrypted DNS (DoH) to your Cloudflare Zero Trust Gateway DoH URL (recommended for unlimited queries) or <code>https://no-escape.&lt;your-subdomain&gt;.workers.dev/dns-query/windows</code>.
+								Point Windows Encrypted DNS (DoH) to Cloudflare Gateway or <code>https://no-escape.&lt;your-subdomain&gt;.workers.dev/dns-query/windows</code>.
 							</p>
 						</div>
 					</li>
@@ -356,7 +348,7 @@
 						<span class="step-num tabular">3</span>
 						<div class="step-body">
 							<p class="step-text">
-								Optional hardening: use a Standard (non-Administrator) Windows account for daily work so <code>HKLM</code> browser policies and firewall rules cannot be modified without the separate Admin password.
+								Optional: work from a Standard (non-Admin) account to lock <code>HKLM</code> policies.
 							</p>
 						</div>
 					</li>
@@ -365,14 +357,14 @@
 				<div class="panel-header">
 					<h4 class="panel-title">Stage 2: <code>drand</code> Quicknet Timelock (Optional)</h4>
 					<p class="panel-lead">
-						Only enter Stage 2 after running Stage 1 cleanly for at least one week. Once sealed, nobody — including you — can decrypt recovery keys until the target round arrives.
+						Wait one full week in Stage 1 first. Sealed keys cannot be decrypted early by anyone.
 					</p>
 				</div>
 
 				<div class="inset-note">
-					<span class="note-icon locked"><Icon name="alert" size={17} /></span>
+					<span class="note-icon locked"><Icon name="alert" size={16} /></span>
 					<p class="note-text">
-						<strong>Use a separate free Cloudflare account:</strong> Never timelock recovery codes for your personal developer Cloudflare account. Run No Escape on a dedicated free Cloudflare account solely for blocking.
+						<strong>Use a dedicated free Cloudflare account</strong> — never timelock your personal developer account.
 					</p>
 				</div>
 
@@ -381,7 +373,7 @@
 						<span class="step-num tabular">1</span>
 						<div class="step-body">
 							<p class="step-text">
-								Enable <code>append_only_mode</code> in No Escape <strong>Settings</strong> to block loosening or disabling rules via API.
+								Enable <code>append_only_mode</code> in No Escape <strong>Settings</strong>.
 							</p>
 						</div>
 					</li>
@@ -389,7 +381,7 @@
 						<span class="step-num tabular">2</span>
 						<div class="step-body">
 							<p class="step-text">
-								Seal your dedicated Cloudflare recovery codes, Mac Admin password, and Apple Configurator supervision <code>.p12</code> to a future <code>drand</code> Quicknet round:
+								Seal recovery codes, Mac Admin password, and supervision <code>.p12</code> to a future <code>drand</code> round:
 							</p>
 							<CopyCommand
 								command="./scripts/lock-root-key.sh 30d ./timelock-bundle"
@@ -402,7 +394,7 @@
 						<span class="step-num tabular">3</span>
 						<div class="step-body">
 							<p class="step-text">
-								Back up the resulting <code>.tlock.age</code> ciphertext to multiple cloud drives and securely shred the plaintext files.
+								Back up the <code>.tlock.age</code> ciphertext and shred plaintext files.
 							</p>
 						</div>
 					</li>
@@ -416,32 +408,30 @@
 	.setup-stack {
 		display: flex;
 		flex-direction: column;
-		gap: 44px;
+		gap: 36px;
 	}
 
 	.setup-block {
 		display: flex;
 		flex-direction: column;
-		gap: 18px;
+		gap: 14px;
 	}
 
 	.block-head {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	.block-title {
-		font-size: 20px;
+		font-size: 18.5px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
 
 	.block-desc {
 		color: var(--fg-secondary);
-		font-size: 15px;
-		max-width: 68ch;
-		text-wrap: balance;
+		font-size: 14.5px;
 	}
 
 	.segmented {
@@ -459,7 +449,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 2px;
-		padding: 12px 16px;
+		padding: 11px 16px;
 		border: none;
 		border-radius: 8px;
 		background: transparent;
@@ -486,7 +476,7 @@
 	}
 
 	.seg-meta {
-		font-size: 13px;
+		font-size: 12.5px;
 		color: var(--fg-muted);
 	}
 
@@ -509,7 +499,7 @@
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
-		padding: 11px 12px;
+		padding: 10px 12px;
 		border: none;
 		border-radius: 8px;
 		background: transparent;
@@ -531,6 +521,19 @@
 		color: var(--fg);
 	}
 
+	.tab-img {
+		width: 16px;
+		height: 16px;
+		display: block;
+		object-fit: contain;
+	}
+
+	.tab-img.santa {
+		width: 18px;
+		height: 18px;
+		border-radius: 4px;
+	}
+
 	.tab-time {
 		font-size: 12px;
 		color: var(--fg-muted);
@@ -544,36 +547,35 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline);
 		border-radius: 16px;
-		padding: 28px;
+		padding: 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 18px;
 	}
 
 	.panel-header {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	.panel-title {
-		font-size: 17px;
+		font-size: 16.5px;
 		font-weight: 600;
 		color: var(--fg);
 	}
 
 	.panel-lead {
-		font-size: 14.5px;
+		font-size: 14px;
 		color: var(--fg-secondary);
-		max-width: 72ch;
-		line-height: 1.6;
+		line-height: 1.5;
 	}
 
 	.quick-actions {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 14px;
+		gap: 12px;
 	}
 
 	.btn-primary {
@@ -585,7 +587,7 @@
 		color: var(--accent-ink);
 		font-size: 14px;
 		font-weight: 600;
-		padding: 10px 18px;
+		padding: 10px 17px;
 		border: none;
 		border-radius: 9px;
 		cursor: pointer;
@@ -598,14 +600,14 @@
 	}
 
 	.or-text {
-		font-size: 13.5px;
+		font-size: 13px;
 		color: var(--fg-muted);
 	}
 
 	.cmd-group {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 12px;
 	}
 
 	.cmd-item {
@@ -621,20 +623,18 @@
 	}
 
 	.panel-footnote {
-		font-size: 13.5px;
+		font-size: 13px;
 		color: var(--fg-muted);
-		line-height: 1.6;
-		max-width: 74ch;
+		line-height: 1.5;
 	}
 
 	.inset-note {
 		display: flex;
 		align-items: flex-start;
-		gap: 12px;
+		gap: 10px;
 		background: var(--surface-2);
-		border: none;
 		border-radius: 10px;
-		padding: 14px 16px;
+		padding: 12px 14px;
 	}
 
 	.note-icon {
@@ -652,9 +652,9 @@
 	}
 
 	.note-text {
-		font-size: 14px;
+		font-size: 13.5px;
 		color: var(--fg-secondary);
-		line-height: 1.55;
+		line-height: 1.5;
 	}
 
 	.note-text strong {
@@ -668,23 +668,23 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 18px;
+		gap: 14px;
 	}
 
 	.step-row {
 		display: grid;
-		grid-template-columns: 28px minmax(0, 1fr);
-		gap: 14px;
+		grid-template-columns: 26px minmax(0, 1fr);
+		gap: 12px;
 		align-items: start;
 	}
 
 	.step-num {
-		width: 28px;
-		height: 28px;
+		width: 26px;
+		height: 26px;
 		border-radius: 50%;
 		background: var(--surface-2);
 		color: var(--fg);
-		font-size: 13px;
+		font-size: 12.5px;
 		font-weight: 600;
 		display: inline-flex;
 		align-items: center;
@@ -695,14 +695,14 @@
 	.step-body {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 8px;
 		min-width: 0;
 	}
 
 	.step-text {
-		font-size: 14.5px;
+		font-size: 14px;
 		color: var(--fg-secondary);
-		line-height: 1.6;
+		line-height: 1.55;
 	}
 
 	.step-text strong {
@@ -722,7 +722,7 @@
 		}
 
 		.surface-card {
-			padding: 20px;
+			padding: 18px;
 		}
 
 		.tab-btn {

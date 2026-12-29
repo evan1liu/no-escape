@@ -1,201 +1,254 @@
-<div class="diagram-shell" role="img" aria-label="No Escape architecture diagram connecting your devices to Cloudflare Gateway Free, your private Cloudflare Worker, and optional Stage 2 drand Quicknet timelock">
-	<!-- Desktop horizontal architecture diagram -->
-	<svg
-		class="diagram-desktop"
-		viewBox="0 0 992 314"
-		fill="none"
-		xmlns="http://www.w3.org/2000/svg"
-	>
-		<defs>
-			<marker
-				id="arrow-accent"
-				viewBox="0 0 10 10"
-				refX="8.5"
-				refY="5"
-				markerWidth="7"
-				markerHeight="7"
-				orient="auto-start-reverse"
-			>
-				<path d="M1 1.5L8.5 5L1 8.5" stroke="#6ea8fe" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-			</marker>
-			<marker
-				id="arrow-muted"
-				viewBox="0 0 10 10"
-				refX="8.5"
-				refY="5"
-				markerWidth="7"
-				markerHeight="7"
-				orient="auto-start-reverse"
-			>
-				<path d="M1 1.5L8.5 5L1 8.5" stroke="#7f8ca4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-			</marker>
-		</defs>
+<div
+	class="arch-flow"
+	role="region"
+	aria-label="No Escape self-hosted architecture: your devices connect directly to your own Cloudflare Worker and Gateway for $0 per month with optional drand timelock"
+>
+	<!-- Node 1: Your Devices -->
+	<div class="arch-node">
+		<div class="node-icons">
+			<span class="icon-chip" title="Apple Mac, iPhone, iPad">
+				<img src="/icons/apple.svg" alt="Apple" width="19" height="19" />
+			</span>
+			<span class="icon-chip santa-chip" title="North Pole Security Santa">
+				<img src="/icons/santa.png" alt="Santa" width="38" height="38" />
+			</span>
+			<span class="icon-chip" title="Windows">
+				<img src="/icons/windows.svg" alt="Windows" width="17" height="17" />
+			</span>
+		</div>
+		<div class="node-title">Your Devices</div>
+		<div class="node-sub">Mac, iPhone, iPad, Windows</div>
+	</div>
 
-		<!-- Connectors -->
-		<!-- Devices -> Gateway Free -->
-		<path
-			d="M236 122H292V74H352"
-			stroke="#6ea8fe"
-			stroke-width="1.5"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			marker-end="url(#arrow-accent)"
-		/>
-		<text x="294" y="62" text-anchor="middle" fill="#a2aec4" font-size="12" font-weight="500">Encrypted DoH</text>
+	<!-- Connector 1 -->
+	<div class="arch-arrow" aria-hidden="true">
+		<span class="arrow-label">MDM · Santa · DoH</span>
+		<div class="arrow-line"></div>
+	</div>
 
-		<!-- Devices -> Cloudflare Worker -->
-		<path
-			d="M236 186H292V238H352"
-			stroke="#6ea8fe"
-			stroke-width="1.5"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			marker-end="url(#arrow-accent)"
-		/>
-		<text x="294" y="258" text-anchor="middle" fill="#a2aec4" font-size="12" font-weight="500">MDM + Santa</text>
+	<!-- Node 2: Your Cloudflare Worker & Gateway -->
+	<div class="arch-node arch-node-core">
+		<div class="node-icons">
+			<span class="icon-chip" title="Cloudflare">
+				<img src="/icons/cloudflare.svg" alt="Cloudflare" width="23" height="23" />
+			</span>
+			<span class="icon-chip" title="No Escape">
+				<img src="/icons/no-escape.svg" alt="No Escape" width="22" height="22" />
+			</span>
+		</div>
+		<div class="node-title">Your Cloudflare</div>
+		<div class="node-sub">Worker + Gateway Free</div>
+	</div>
 
-		<!-- Worker -> Gateway Free (1-min Cron sync) -->
-		<path
-			d="M502 178V136"
-			stroke="#6ea8fe"
-			stroke-width="1.5"
-			stroke-linecap="round"
-			marker-end="url(#arrow-accent)"
-		/>
-		<text x="514" y="161" fill="#a2aec4" font-size="12" font-weight="500">1-min Cron API sync</text>
+	<!-- Connector 2 -->
+	<div class="arch-arrow" aria-hidden="true">
+		<span class="arrow-label">Private</span>
+		<div class="arrow-line"></div>
+	</div>
 
-		<!-- Worker -> Optional Stage 2 drand Timelock -->
-		<path
-			d="M652 238H748"
-			stroke="#7f8ca4"
-			stroke-width="1.5"
-			stroke-dasharray="4 4"
-			stroke-linecap="round"
-			marker-end="url(#arrow-muted)"
-		/>
-		<text x="700" y="226" text-anchor="middle" fill="#7f8ca4" font-size="12" font-weight="500">Optional</text>
+	<!-- Node 3: $0 / mo · Zero 3rd-Party Servers -->
+	<div class="arch-node">
+		<div class="node-price tabular">$0 / mo</div>
+		<div class="node-title">Zero 3rd-Party Servers</div>
+		<div class="node-sub">423 Locked · Your data</div>
+	</div>
 
-		<!-- Node 1: Your Devices -->
-		<rect x="4" y="80" width="232" height="148" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
-		<text x="26" y="118" fill="#eef2f8" font-size="15.5" font-weight="600">Your Devices</text>
-		<text x="26" y="146" fill="#a2aec4" font-size="13">Mac, iPhone, iPad, Windows</text>
-		<text x="26" y="176" fill="#7f8ca4" font-size="12.5">Supervised MDM, Santa SIP,</text>
-		<text x="26" y="196" fill="#7f8ca4" font-size="12.5">HKLM policy, Encrypted DoH</text>
+	<!-- Connector 3 (Optional) -->
+	<div class="arch-arrow optional" aria-hidden="true">
+		<span class="arrow-label">Optional</span>
+		<div class="arrow-line dashed"></div>
+	</div>
 
-		<!-- Node 2: Cloudflare Gateway Free -->
-		<rect x="356" y="16" width="296" height="114" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
-		<text x="378" y="52" fill="#eef2f8" font-size="15.5" font-weight="600">Cloudflare Gateway Free</text>
-		<text x="378" y="79" fill="#a2aec4" font-size="13">Unlimited Encrypted DoH DNS</text>
-		<text x="378" y="103" fill="#7f8ca4" font-size="12.5">Zero 100k/day cap + Adult Themes filter</text>
-
-		<!-- Node 3: Your Cloudflare Worker -->
-		<rect x="356" y="178" width="296" height="120" rx="14" fill="#0d1118" stroke="rgba(110,168,254,0.38)" stroke-width="1" />
-		<text x="378" y="214" fill="#eef2f8" font-size="15.5" font-weight="600">Your Cloudflare Worker</text>
-		<text x="378" y="241" fill="#a2aec4" font-size="13">Dashboard, Apple MDM, Santa Sync</text>
-		<text x="378" y="265" fill="#7f8ca4" font-size="12.5">D1 SQLite, R2 CRX3, mTLS APNs ($0)</text>
-
-		<!-- Node 4: Optional Stage 2 drand Timelock -->
-		<rect x="752" y="178" width="236" height="120" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-dasharray="5 4" />
-		<text x="774" y="214" fill="#eef2f8" font-size="15.5" font-weight="600">drand Timelock</text>
-		<text x="774" y="241" fill="#a2aec4" font-size="13">Optional Stage 2 Quicknet</text>
-		<text x="774" y="265" fill="#7f8ca4" font-size="12.5">Recovery keys in .tlock.age</text>
-	</svg>
-
-	<!-- Mobile vertical architecture diagram -->
-	<svg
-		class="diagram-mobile"
-		viewBox="0 0 352 544"
-		fill="none"
-		xmlns="http://www.w3.org/2000/svg"
-	>
-		<defs>
-			<marker
-				id="arrow-accent-m"
-				viewBox="0 0 10 10"
-				refX="8.5"
-				refY="5"
-				markerWidth="7"
-				markerHeight="7"
-				orient="auto-start-reverse"
-			>
-				<path d="M1 1.5L8.5 5L1 8.5" stroke="#6ea8fe" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-			</marker>
-			<marker
-				id="arrow-muted-m"
-				viewBox="0 0 10 10"
-				refX="8.5"
-				refY="5"
-				markerWidth="7"
-				markerHeight="7"
-				orient="auto-start-reverse"
-			>
-				<path d="M1 1.5L8.5 5L1 8.5" stroke="#7f8ca4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-			</marker>
-		</defs>
-
-		<!-- Node 1: Your Devices -->
-		<rect x="4" y="4" width="344" height="96" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
-		<text x="24" y="38" fill="#eef2f8" font-size="16" font-weight="600">Your Devices</text>
-		<text x="24" y="62" fill="#a2aec4" font-size="13.5">Mac, iPhone, iPad, Windows</text>
-		<text x="24" y="83" fill="#7f8ca4" font-size="12.5">MDM, Santa SIP, HKLM, Encrypted DoH</text>
-
-		<!-- Connector 1 -> 2 -->
-		<path d="M176 100V142" stroke="#6ea8fe" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-accent-m)" />
-		<text x="190" y="126" fill="#a2aec4" font-size="12.5" font-weight="500">Encrypted DoH</text>
-
-		<!-- Node 2: Cloudflare Gateway Free -->
-		<rect x="4" y="148" width="344" height="96" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
-		<text x="24" y="182" fill="#eef2f8" font-size="16" font-weight="600">Cloudflare Gateway Free</text>
-		<text x="24" y="206" fill="#a2aec4" font-size="13.5">Unlimited Encrypted DoH DNS</text>
-		<text x="24" y="227" fill="#7f8ca4" font-size="12.5">Built-in Adult Themes filter ($0)</text>
-
-		<!-- Connector 2 <-> 3 -->
-		<path d="M176 292V250" stroke="#6ea8fe" stroke-width="1.5" stroke-linecap="round" marker-end="url(#arrow-accent-m)" />
-		<text x="190" y="275" fill="#a2aec4" font-size="12.5" font-weight="500">1-min Cron sync + MDM</text>
-
-		<!-- Node 3: Your Cloudflare Worker -->
-		<rect x="4" y="294" width="344" height="100" rx="14" fill="#0d1118" stroke="rgba(110,168,254,0.38)" stroke-width="1" />
-		<text x="24" y="328" fill="#eef2f8" font-size="16" font-weight="600">Your Cloudflare Worker</text>
-		<text x="24" y="352" fill="#a2aec4" font-size="13.5">Dashboard, Apple MDM, Santa Sync</text>
-		<text x="24" y="373" fill="#7f8ca4" font-size="12.5">D1 SQLite, R2 CRX3, mTLS APNs ($0)</text>
-
-		<!-- Connector 3 -> 4 -->
-		<path d="M176 394V436" stroke="#7f8ca4" stroke-width="1.5" stroke-dasharray="4 4" stroke-linecap="round" marker-end="url(#arrow-muted-m)" />
-		<text x="190" y="420" fill="#7f8ca4" font-size="12.5" font-weight="500">Optional Stage 2</text>
-
-		<!-- Node 4: drand Quicknet Timelock -->
-		<rect x="4" y="442" width="344" height="96" rx="14" fill="#0d1118" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-dasharray="5 4" />
-		<text x="24" y="476" fill="#eef2f8" font-size="16" font-weight="600">drand Quicknet Timelock</text>
-		<text x="24" y="500" fill="#a2aec4" font-size="13.5">Seals recovery keys in .tlock.age</text>
-		<text x="24" y="521" fill="#7f8ca4" font-size="12.5">Cryptographically locked until target date</text>
-	</svg>
+	<!-- Node 4: Optional drand Timelock -->
+	<div class="arch-node arch-node-opt">
+		<div class="node-icons">
+			<span class="icon-chip" title="drand Timelock">
+				<img src="/icons/drand.svg" alt="drand" width="22" height="22" />
+			</span>
+		</div>
+		<div class="node-title">drand Timelock</div>
+		<div class="node-sub">Seals recovery keys</div>
+	</div>
 </div>
 
 <style>
-	.diagram-shell {
+	.arch-flow {
+		display: grid;
+		grid-template-columns: 1.05fr auto 1fr auto 1.05fr auto 0.9fr;
+		align-items: stretch;
+		gap: 10px;
 		width: 100%;
-		margin: 0;
 	}
 
-	.diagram-desktop {
+	.arch-node {
+		background: var(--surface);
+		border: 1px solid var(--hairline);
+		border-radius: 16px;
+		padding: 20px 18px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.arch-node-core {
+		border-color: rgba(110, 168, 254, 0.42);
+		background: linear-gradient(180deg, rgba(110, 168, 254, 0.06) 0%, var(--surface) 100%);
+	}
+
+	.arch-node-opt {
+		border-style: dashed;
+		border-color: rgba(255, 255, 255, 0.16);
+	}
+
+	.node-icons {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 2px;
+	}
+
+	.icon-chip {
+		width: 34px;
+		height: 34px;
+		border-radius: 9px;
+		background: var(--surface-2);
+		border: 1px solid var(--hairline);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.icon-chip.santa-chip {
+		padding: 0;
+		background: transparent;
+		border: none;
+	}
+
+	.icon-chip.santa-chip img {
+		width: 38px;
+		height: 38px;
 		display: block;
-		width: 100%;
-		height: auto;
 	}
 
-	.diagram-mobile {
-		display: none;
-		width: 100%;
-		height: auto;
+	.node-price {
+		height: 34px;
+		display: inline-flex;
+		align-items: center;
+		font-size: 22px;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+		color: var(--verified);
+		margin-bottom: 2px;
 	}
 
-	@media (max-width: 720px) {
-		.diagram-desktop {
-			display: none;
+	.node-title {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--fg);
+		letter-spacing: -0.02em;
+		line-height: 1.25;
+		white-space: nowrap;
+	}
+
+	.node-sub {
+		font-size: 12.5px;
+		color: var(--fg-secondary);
+		line-height: 1.35;
+	}
+
+	.arch-arrow {
+		align-self: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		min-width: 50px;
+	}
+
+	.arrow-label {
+		font-size: 11px;
+		font-weight: 500;
+		color: var(--fg-muted);
+		white-space: nowrap;
+	}
+
+	.arrow-line {
+		position: relative;
+		width: 100%;
+		height: 1.5px;
+		background: var(--accent);
+		opacity: 0.7;
+	}
+
+	.arrow-line::after {
+		content: '';
+		position: absolute;
+		right: -1px;
+		top: -3.5px;
+		width: 7px;
+		height: 7px;
+		border-top: 1.5px solid var(--accent);
+		border-right: 1.5px solid var(--accent);
+		transform: rotate(45deg);
+	}
+
+	.arrow-line.dashed {
+		background: transparent;
+		border-top: 1.5px dashed var(--fg-muted);
+		opacity: 0.65;
+	}
+
+	.arrow-line.dashed::after {
+		border-color: var(--fg-muted);
+		top: -4.5px;
+	}
+
+	@media (max-width: 980px) {
+		.arch-flow {
+			grid-template-columns: 1fr;
+			gap: 8px;
 		}
 
-		.diagram-mobile {
-			display: block;
+		.arch-node {
+			padding: 18px 20px;
+		}
+
+		.node-title {
+			white-space: normal;
+		}
+
+		.arch-arrow {
+			flex-direction: row;
+			justify-content: center;
+			gap: 10px;
+			padding: 4px 0;
+		}
+
+		.arrow-line {
+			width: 1.5px;
+			height: 22px;
+		}
+
+		.arrow-line::after {
+			right: -3.2px;
+			top: auto;
+			bottom: -1px;
+			transform: rotate(135deg);
+		}
+
+		.arrow-line.dashed {
+			border-top: none;
+			border-left: 1.5px dashed var(--fg-muted);
+		}
+
+		.arrow-line.dashed::after {
+			top: auto;
+			right: -3.2px;
+			bottom: -1px;
 		}
 	}
 </style>

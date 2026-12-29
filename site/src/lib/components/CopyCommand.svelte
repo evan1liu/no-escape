@@ -54,7 +54,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
+		gap: 10px;
 		min-width: 0;
 		text-align: left;
 	}
@@ -63,7 +63,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline);
 		border-radius: 12px;
-		padding: 6px 6px 6px 16px;
+		padding: 6px 6px 6px 14px;
 		width: fit-content;
 		max-width: 100%;
 	}
@@ -80,7 +80,7 @@
 		margin: 0;
 		padding: 4px 0;
 		font-family: var(--font-mono);
-		font-size: 13px;
+		font-size: 12.5px;
 		line-height: 1.5;
 		color: #dce5f4;
 		overflow-x: auto;
@@ -88,9 +88,13 @@
 		scrollbar-width: none;
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		min-width: 0;
 		flex: 1;
+	}
+
+	.cmd-wrap.hero .cmd-code {
+		font-size: 11.75px;
 	}
 
 	.cmd-code::-webkit-scrollbar {
@@ -122,7 +126,7 @@
 		color: var(--fg);
 		font-size: 12.5px;
 		font-weight: 500;
-		padding: 7px 11px;
+		padding: 7px 10px;
 		cursor: pointer;
 		transition: background 140ms ease, color 140ms ease;
 	}
