@@ -14,18 +14,46 @@ import { evaluatePolicy, normalizeDomain, verifyBlocklistEditAllowed } from './p
 import * as profiles from './profiles.ts';
 import { handleSanta } from './santa.ts';
 import { DASHBOARD_HTML } from './ui.ts';
-import type { AppSettings, Blocklist, Env, SantaRuleSpec, Session, SessionKind } from './types.ts';
+import type {
+  AppSettings,
+  Blocklist,
+  Env,
+  SantaRuleSpec,
+  Session,
+  SessionKind,
+  SetupStatus,
+} from './types.ts';
+
+export function getSetupStatus(env: Env, settings: AppSettings): SetupStatus {
+  const adminTokenConfigured = Boolean(env.ADMIN_TOKEN?.trim());
+  const mdmCaConfigured = Boolean(env.MDM_CA_CERT?.trim() && env.MDM_CA_KEY?.trim());
+  const apnsConfigured = Boolean(env.APNS_CERT && env.APNS_TOPIC?.trim());
+  const gatewayConfigured = Boolean(
+    (env.CF_GATEWAY_ACCOUNT_ID?.trim() &&
+      env.CF_GATEWAY_API_TOKEN?.trim() &&
+      env.CF_GATEWAY_LIST_ID?.trim()) ||
+      settings.gateway_doh_url?.trim(),
+  );
+  return {
+    admin_token_configured: adminTokenConfigured,
+    mdm_ca_configured: mdmCaConfigured,
+    apns_configured: apnsConfigured,
+    gateway_configured: gatewayConfigured,
+    apple_mdm_ready: mdmCaConfigured && apnsConfigured,
+  };
+}
 
 function checkAuth(env: Env, req: Request): Response | null {
   const expected = env.ADMIN_TOKEN?.trim();
   if (!expected) return null;
   const supplied =
+    req.headers.get('x-no-escape-token')?.trim() ||
     req.headers.get('x-fortress-token')?.trim() ||
     req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() ||
     '';
   if (supplied === expected) return null;
   return Response.json(
-    { error: 'Unauthorized — enter your Focus Fortress admin token in Settings.' },
+    { error: 'Unauthorized — enter your No Escape admin token in Settings.' },
     { status: 401 },
   );
 }
@@ -70,10 +98,13 @@ async function handleStatus(env: Env, host: string): Promise<Response> {
     })(),
   }));
 
+  const setup_status = getSetupStatus(env, settings);
+
   return Response.json({
     server_hostname: host,
     runtime: 'cloudflare-workers',
-    auth_required: Boolean(env.ADMIN_TOKEN?.trim()),
+    auth_required: setup_status.admin_token_configured,
+    setup_status,
     effective,
     sessions,
     blocklists,
@@ -422,7 +453,7 @@ async function handleUpdateSettings(request: Request, env: Env, host: string): P
   }
 
   const saved = await db.saveSettingsPatch(env.DB, patch);
-  await db.recordEvent(env.DB, 'settings', 'owner', 'Updated Focus Fortress settings');
+  await db.recordEvent(env.DB, 'settings', 'owner', 'Updated No Escape settings');
   const rec = await reconcileAllDevices(env, host, false);
   return Response.json({ ok: true, settings: saved, reconciled: rec });
 }
@@ -443,7 +474,7 @@ async function handleEnrollDevice(request: Request, env: Env, host: string): Pro
       status: 200,
       headers: {
         'content-type': 'text/plain; charset=utf-8',
-        'content-disposition': `attachment; filename="windows-lockdown-${deviceName}.ps1"`,
+        'content-disposition': `attachment; filename="no-escape-windows-lockdown-${deviceName}.ps1"`,
       },
     });
   }
@@ -451,10 +482,19 @@ async function handleEnrollDevice(request: Request, env: Env, host: string): Pro
   const topic = env.APNS_TOPIC?.trim();
   const caCert = env.MDM_CA_CERT?.trim();
   const caKey = env.MDM_CA_KEY?.trim();
-  if (!topic || !caCert || !caKey) {
+  if (!caCert || !caKey || !topic) {
+    const missing: string[] = [];
+    if (!caCert) missing.push('MDM_CA_CERT');
+    if (!caKey) missing.push('MDM_CA_KEY');
+    if (!topic) missing.push('APNS_TOPIC');
     return Response.json(
-      { error: 'APNS_TOPIC, MDM_CA_CERT, and MDM_CA_KEY must be configured in Cloudflare secrets.' },
-      { status: 503 },
+      {
+        error: `Apple MDM is not configured yet (missing ${missing.join(', ')}). Run ./scripts/setup.sh --add-mdm to enable iPhone, iPad, and Mac MDM enrollment.`,
+        code: 'APPLE_MDM_NOT_CONFIGURED',
+        missing,
+        next_step: './scripts/setup.sh --add-mdm',
+      },
+      { status: 400 },
     );
   }
 
@@ -462,14 +502,14 @@ async function handleEnrollDevice(request: Request, env: Env, host: string): Pro
     platform.toLowerCase() === 'macos' && !deviceName.includes('mac')
       ? `mac-${deviceName}`
       : deviceName;
-  const p12 = await generateDeviceP12(caCert, caKey, label, 'focus-fortress-enroll');
-  const xml = profiles.buildMdmEnrollmentProfile(host, topic, p12, 'focus-fortress-enroll', label);
+  const p12 = await generateDeviceP12(caCert, caKey, label, 'no-escape-enroll');
+  const xml = profiles.buildMdmEnrollmentProfile(host, topic, p12, 'no-escape-enroll', label);
   await db.recordEvent(env.DB, 'enroll', 'owner', `Generated ${platform} enrollment profile for '${label}'`);
   return new Response(xml, {
     status: 200,
     headers: {
       'content-type': 'application/x-apple-aspen-config',
-      'content-disposition': `attachment; filename="00-mdm-enroll-${label}.mobileconfig"`,
+      'content-disposition': `attachment; filename="no-escape-mdm-enroll-${label}.mobileconfig"`,
     },
   });
 }
@@ -509,7 +549,7 @@ function apiCorsHeaders(req: Request): Record<string, string> {
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'access-control-allow-headers': 'Authorization, X-Fortress-Token, Content-Type',
+    'access-control-allow-headers': 'Authorization, X-No-Escape-Token, X-Fortress-Token, Content-Type',
     'access-control-expose-headers': 'Content-Disposition',
     vary: 'Origin',
   };
@@ -541,6 +581,11 @@ export default {
           'cache-control': 'no-store',
         },
       });
+    }
+
+    // Ensure D1 schema exists on first cold-start request (cached per isolate)
+    if (env.DB) {
+      await db.ensureSchema(env.DB);
     }
 
     // 2. Encrypted DoH DNS (RFC 8484)
@@ -595,7 +640,7 @@ export default {
         `<?xml version='1.0' encoding='UTF-8'?>\n` +
         `<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n` +
         `  <app appid='${extId}'>\n` +
-        `    <updatecheck codebase='https://${host}/ext/focus-fortress-shield.crx' version='${ver}' />\n` +
+        `    <updatecheck codebase='https://${host}/ext/no-escape-shield.crx' version='${ver}' />\n` +
         `  </app>\n` +
         `</gupdate>\n`;
       return new Response(xml, {
@@ -603,9 +648,9 @@ export default {
         headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' },
       });
     }
-    if (method === 'GET' && path === '/ext/focus-fortress-shield.crx') {
+    if (method === 'GET' && path === '/ext/no-escape-shield.crx') {
       if (!env.ASSETS) return new Response('R2 ASSETS bucket not bound', { status: 404 });
-      const obj = await env.ASSETS.get('focus-fortress-shield.crx');
+      const obj = await env.ASSETS.get('no-escape-shield.crx');
       if (!obj) return new Response('CRX not found in R2', { status: 404 });
       return new Response(obj.body, {
         status: 200,
@@ -690,6 +735,9 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (env.DB) {
+      await db.ensureSchema(env.DB);
+    }
     const settings = await db.loadSettings(env.DB);
     const host = settings.server_hostname || '';
     const [blocklists, sessions] = await Promise.all([

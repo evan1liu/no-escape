@@ -30,7 +30,7 @@ for APP in "$@"; do
 [[blocklists.desktop_apps.santa_rules]]
 rule_type = "SIGNINGID"
 identifier = "${TEAM_ID}:${SIGN_ID}"
-custom_msg = "Focus Fortress: ${APP_NAME} is blocked during this focus session."
+custom_msg = "No Escape: ${APP_NAME} is blocked during this focus session."
 
 EOF
   else
@@ -40,7 +40,7 @@ EOF
 [[blocklists.desktop_apps.santa_rules]]
 rule_type = "BINARY"
 identifier = "${HASH}"
-custom_msg = "Focus Fortress: ${APP_NAME} is blocked during this focus session."
+custom_msg = "No Escape: ${APP_NAME} is blocked during this focus session."
 
 EOF
   fi

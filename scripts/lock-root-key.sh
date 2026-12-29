@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# lock-root-key.sh — $0 Cryptographic Timelock for your dedicated Focus Fortress VM's SSH key
+# lock-root-key.sh — $0 Cryptographic Timelock for your dedicated No Escape VM's SSH key
 # Uses drand Quicknet (chain 52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971)
-# so NOT EVEN YOU can decrypt the Focus VM's root SSH key until the unlock date arrives.
+# so NOT EVEN YOU can decrypt the No Escape VM's root SSH key until the unlock date arrives.
 #
 # Usage:
-#   ./scripts/lock-root-key.sh 30d ./focus-vm-recovery
+#   ./scripts/lock-root-key.sh 30d ./no-escape-vm-recovery
 #
 # Prerequisites (either one — both free & open source):
 #   - dee (Rust, by Cloudflare): cargo install dee
@@ -16,17 +16,17 @@ OUT_DIR="${2:-./timelock-key}"
 QUICKNET_CHAIN="52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
 
 mkdir -p "$OUT_DIR"
-KEY_PRIV="$OUT_DIR/focus_vm_ed25519"
-KEY_PUB="$OUT_DIR/focus_vm_ed25519.pub"
-KEY_LOCKED="$OUT_DIR/focus_vm_ed25519.tlock.age"
+KEY_PRIV="$OUT_DIR/no_escape_vm_ed25519"
+KEY_PUB="$OUT_DIR/no_escape_vm_ed25519.pub"
+KEY_LOCKED="$OUT_DIR/no_escape_vm_ed25519.tlock.age"
 
 if [[ -f "$KEY_LOCKED" ]]; then
   echo "Refusing to overwrite existing locked key: $KEY_LOCKED" >&2
   exit 1
 fi
 
-echo "[1/4] Generating fresh Ed25519 SSH keypair for dedicated Focus VM..."
-ssh-keygen -t ed25519 -N "" -C "focus-fortress-timelocked" -f "$KEY_PRIV" >/dev/null
+echo "[1/4] Generating fresh Ed25519 SSH keypair for dedicated No Escape VM..."
+ssh-keygen -t ed25519 -N "" -C "no-escape-timelocked" -f "$KEY_PRIV" >/dev/null
 
 echo "[2/4] Timelock-encrypting private key for duration '$DURATION' on drand Quicknet..."
 if command -v dee >/dev/null 2>&1; then
@@ -53,16 +53,16 @@ elif command -v tle >/dev/null 2>&1; then
 fi
 echo "  Verified: decryption is cryptographically impossible until $DURATION elapses."
 
-echo "[4/4] Next steps (ONLY run shred AFTER installing public key on your Focus VM and verifying server works!):"
+echo "[4/4] Next steps (ONLY run shred AFTER installing public key on your No Escape VM and verifying server works!):"
 echo ""
-echo "  Public key to put in Focus VM ~/.ssh/authorized_keys (replacing your personal key):"
+echo "  Public key to put in No Escape VM ~/.ssh/authorized_keys (replacing your personal key):"
 cat "$KEY_PUB"
 echo ""
 echo "  Encrypted timelocked recovery file (back up to iCloud/GitHub/Google Drive!):"
 echo "    $KEY_LOCKED"
 echo ""
-echo "  When you are 100% happy with your running Focus VM, permanently wipe the plaintext key:"
+echo "  When you are 100% happy with your running No Escape VM, permanently wipe the plaintext key:"
 echo "    rm -P '$KEY_PRIV' 2>/dev/null || shred -u '$KEY_PRIV'"
 echo ""
 echo "  To decrypt after $DURATION has elapsed:"
-echo "    dee crypt -d '$KEY_LOCKED' -o focus_vm_ed25519   # or: tle -d '$KEY_LOCKED' -o focus_vm_ed25519"
+echo "    dee crypt -d '$KEY_LOCKED' -o no_escape_vm_ed25519   # or: tle -d '$KEY_LOCKED' -o no_escape_vm_ed25519"

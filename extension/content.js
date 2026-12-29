@@ -1,15 +1,15 @@
-// Focus Fortress On-Device ML Content Shield
+// No Escape Vision Shield — On-Device ML Content Shield
 // General-class protection across ALL websites (X, Reddit, Discord, Telegram, Search, AI, etc.)
 // Tamper-resistant: scrubs blocked media src/srcset/poster so DevTools CSS edits cannot unblur it.
 
 (() => {
-  if (window.__ffShieldInstalled) return;
-  window.__ffShieldInstalled = true;
+  if (window.__neShieldInstalled) return;
+  window.__neShieldInstalled = true;
 
   const BLOCKED_SVG =
     "data:image/svg+xml;charset=utf-8," +
     encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#111318"/><rect x="1" y="1" width="318" height="178" rx="8" fill="none" stroke="#262b36" stroke-width="2"/><text x="160" y="86" text-anchor="middle" fill="#98a0b3" font-family="-apple-system,system-ui,sans-serif" font-size="13" font-weight="600">Blocked by Focus Fortress</text><text x="160" y="106" text-anchor="middle" fill="#677084" font-family="-apple-system,system-ui,sans-serif" font-size="11">Local NSFW Shield</text></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#111318"/><rect x="1" y="1" width="318" height="178" rx="8" fill="none" stroke="#262b36" stroke-width="2"/><text x="160" y="86" text-anchor="middle" fill="#98a0b3" font-family="-apple-system,system-ui,sans-serif" font-size="13" font-weight="600">Blocked by No Escape</text><text x="160" y="106" text-anchor="middle" fill="#677084" font-family="-apple-system,system-ui,sans-serif" font-size="11">No Escape Vision Shield</text></svg>`
     );
 
   const STRICT_HOST_PATTERNS = [
@@ -32,7 +32,7 @@
   const host = (location.hostname || "").toLowerCase();
   const isStrictHost = STRICT_HOST_PATTERNS.some((re) => re.test(host));
   if (isStrictHost && document.documentElement) {
-    document.documentElement.classList.add("ff-strict-host");
+    document.documentElement.classList.add("ne-strict-host");
   }
 
   const localCache = new Map();
@@ -40,7 +40,7 @@
   const videoTimers = new WeakMap();
 
   function scrubImage(img) {
-    img.dataset.ffState = "blocked";
+    img.dataset.neState = "blocked";
     img.removeAttribute("srcset");
     img.src = BLOCKED_SVG;
     const pic = img.closest("picture");
@@ -50,7 +50,7 @@
   }
 
   function scrubVideo(video) {
-    video.dataset.ffState = "blocked";
+    video.dataset.neState = "blocked";
     try { video.pause(); } catch (_) {}
     video.muted = true;
     video.removeAttribute("src");
@@ -63,24 +63,24 @@
       videoTimers.delete(video);
     }
     const box = document.createElement("div");
-    box.className = "ff-blocked-box";
-    box.textContent = "Blocked by Focus Fortress (Local NSFW Shield)";
+    box.className = "ne-blocked-box";
+    box.textContent = "Blocked by No Escape (Vision Shield)";
     if (video.parentNode) {
       video.style.display = "none";
-      if (!video.parentNode.querySelector(":scope > .ff-blocked-box")) {
+      if (!video.parentNode.querySelector(":scope > .ne-blocked-box")) {
         video.parentNode.insertBefore(box, video);
       }
     }
   }
 
   function scrubContainer(el, label) {
-    if (!el || el.dataset.ffScrubbed) return;
-    el.dataset.ffScrubbed = "1";
+    if (!el || el.dataset.neScrubbed) return;
+    el.dataset.neScrubbed = "1";
     el.querySelectorAll("img").forEach(scrubImage);
     el.querySelectorAll("video").forEach(scrubVideo);
     const box = document.createElement("div");
-    box.className = "ff-blocked-box";
-    box.textContent = label || "Blocked by Focus Fortress (NSFW Content)";
+    box.className = "ne-blocked-box";
+    box.textContent = label || "Blocked by No Escape (Vision Shield)";
     el.replaceChildren(box);
   }
 
@@ -89,14 +89,14 @@
     if (/(^|\.)reddit\.com$/i.test(host)) {
       if (location.pathname.startsWith("/over18") || location.pathname.toLowerCase().startsWith("/r/nsfw")) {
         document.documentElement.innerHTML =
-          '<body style="margin:0;background:#0c0d10;color:#eef0f4;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;"><div style="text-align:center;"><h2>Blocked by Focus Fortress</h2><p style="color:#98a0b3;">Adult/NSFW Reddit communities are disabled.</p></div></body>';
+          '<body style="margin:0;background:#0c0d10;color:#eef0f4;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;"><div style="text-align:center;"><h2>Blocked by No Escape</h2><p style="color:#98a0b3;">Adult/NSFW Reddit communities are disabled.</p></div></body>';
         return;
       }
       document
         .querySelectorAll(
           'shreddit-blurred-container[reason="nsfw"], [data-testid="nsfw-overlay"], shreddit-post[nsfw], shreddit-post[is-nsfw="true"]'
         )
-        .forEach((el) => scrubContainer(el, "NSFW Reddit post blocked by Focus Fortress"));
+        .forEach((el) => scrubContainer(el, "NSFW Reddit post blocked by No Escape"));
     }
 
     if (/(^|\.)(x|twitter)\.com$/i.test(host)) {
@@ -110,9 +110,9 @@
         ) {
           if (node.tagName === "ARTICLE") {
             const media = node.querySelector('[data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="card.wrapper"]');
-            if (media) scrubContainer(media, "Sensitive X media blocked by Focus Fortress");
+            if (media) scrubContainer(media, "Sensitive X media blocked by No Escape");
           } else {
-            scrubContainer(node, "Sensitive X media blocked by Focus Fortress");
+            scrubContainer(node, "Sensitive X media blocked by No Escape");
           }
         }
       });
@@ -123,7 +123,7 @@
         if (el.children.length > 6) return;
         const t = (el.textContent || "").toLowerCase();
         if (t.includes("age-restricted channel") && t.includes("18")) {
-          scrubContainer(el, "Age-restricted Discord channel blocked by Focus Fortress");
+          scrubContainer(el, "Age-restricted Discord channel blocked by No Escape");
         }
       });
     }
@@ -152,22 +152,22 @@
     if (!img || !img.isConnected) return;
     const src = img.currentSrc || img.src || "";
     if (!src || src === BLOCKED_SVG) return;
-    if (img.dataset.ffCheckedSrc === src && (img.dataset.ffState === "safe" || img.dataset.ffState === "blocked")) {
+    if (img.dataset.neCheckedSrc === src && (img.dataset.neState === "safe" || img.dataset.neState === "blocked")) {
       return;
     }
     if (src.startsWith("data:image/svg")) {
-      img.dataset.ffState = "skip";
+      img.dataset.neState = "skip";
       return;
     }
     if (img.complete && isTinyIcon(img)) {
-      img.dataset.ffState = "skip";
+      img.dataset.neState = "skip";
       return;
     }
     if (localCache.has(src)) {
       const cached = localCache.get(src);
-      img.dataset.ffCheckedSrc = src;
+      img.dataset.neCheckedSrc = src;
       if (cached.nsfw) scrubImage(img);
-      else img.dataset.ffState = "safe";
+      else img.dataset.neState = "safe";
       return;
     }
     if (pendingEls.has(img)) return;
@@ -175,28 +175,28 @@
 
     const onResult = (res) => {
       pendingEls.delete(img);
-      img.dataset.ffCheckedSrc = src;
+      img.dataset.neCheckedSrc = src;
       if (res && res.ok) {
         localCache.set(src, res);
         if (res.nsfw) {
           scrubImage(img);
         } else {
-          img.dataset.ffState = "safe";
+          img.dataset.neState = "safe";
         }
       } else {
         // Fallback: try capturing canvas directly if same-origin / blob
         const dataUrl = img.complete ? captureElementToDataUrl(img) : null;
         if (dataUrl) {
-          chrome.runtime.sendMessage({ type: "FF_CLASSIFY_DATA_URL", dataUrl }, (r2) => {
+          chrome.runtime.sendMessage({ type: "NE_CLASSIFY_DATA_URL", dataUrl }, (r2) => {
             if (r2 && r2.ok && r2.nsfw) scrubImage(img);
-            else img.dataset.ffState = "safe";
+            else img.dataset.neState = "safe";
           });
         } else if (!isStrictHost) {
-          img.dataset.ffState = "safe";
+          img.dataset.neState = "safe";
         } else {
           // On strict hosts, release blur only for non-image/404 errors; keep safe for icons
-          if (img.complete && isTinyIcon(img)) img.dataset.ffState = "skip";
-          else img.dataset.ffState = "safe";
+          if (img.complete && isTinyIcon(img)) img.dataset.neState = "skip";
+          else img.dataset.neState = "safe";
         }
       }
     };
@@ -204,7 +204,7 @@
     if (src.startsWith("data:") || src.startsWith("blob:")) {
       const dataUrl = src.startsWith("data:") ? src : captureElementToDataUrl(img);
       if (dataUrl) {
-        chrome.runtime.sendMessage({ type: "FF_CLASSIFY_DATA_URL", dataUrl }, onResult);
+        chrome.runtime.sendMessage({ type: "NE_CLASSIFY_DATA_URL", dataUrl }, onResult);
       } else {
         pendingEls.delete(img);
       }
@@ -212,36 +212,36 @@
     }
 
     try {
-      chrome.runtime.sendMessage({ type: "FF_CLASSIFY_URL", url: src }, onResult);
+      chrome.runtime.sendMessage({ type: "NE_CLASSIFY_URL", url: src }, onResult);
     } catch (_) {
       pendingEls.delete(img);
     }
   }
 
   function inspectVideoEl(video) {
-    if (!video || !video.isConnected || video.dataset.ffState === "blocked") return;
-    if (video.poster && !video.dataset.ffPosterChecked) {
-      video.dataset.ffPosterChecked = "1";
-      chrome.runtime.sendMessage({ type: "FF_CLASSIFY_URL", url: video.poster }, (res) => {
+    if (!video || !video.isConnected || video.dataset.neState === "blocked") return;
+    if (video.poster && !video.dataset.nePosterChecked) {
+      video.dataset.nePosterChecked = "1";
+      chrome.runtime.sendMessage({ type: "NE_CLASSIFY_URL", url: video.poster }, (res) => {
         if (res && res.ok && res.nsfw) {
           scrubVideo(video);
         } else if (res && res.ok) {
-          video.dataset.ffState = "safe";
+          video.dataset.neState = "safe";
         }
       });
-    } else if (!video.poster && !video.dataset.ffState) {
+    } else if (!video.poster && !video.dataset.neState) {
       // Sample first rendered frame once playable
       const sampleFrame = () => {
-        if (!video.isConnected || video.dataset.ffState === "blocked") return;
+        if (!video.isConnected || video.dataset.neState === "blocked") return;
         if (video.readyState < 2 || video.videoWidth < 64) return;
         const dataUrl = captureElementToDataUrl(video);
         if (!dataUrl) {
-          video.dataset.ffState = "safe";
+          video.dataset.neState = "safe";
           return;
         }
-        chrome.runtime.sendMessage({ type: "FF_CLASSIFY_DATA_URL", dataUrl }, (res) => {
+        chrome.runtime.sendMessage({ type: "NE_CLASSIFY_DATA_URL", dataUrl }, (res) => {
           if (res && res.ok && res.nsfw) scrubVideo(video);
-          else video.dataset.ffState = "safe";
+          else video.dataset.neState = "safe";
         });
       };
       video.addEventListener("loadeddata", sampleFrame, { once: true });
@@ -249,7 +249,7 @@
         sampleFrame();
         if (!videoTimers.has(video)) {
           const tid = setInterval(() => {
-            if (!video.isConnected || video.paused || video.ended || video.dataset.ffState === "blocked") {
+            if (!video.isConnected || video.paused || video.ended || video.dataset.neState === "blocked") {
               clearInterval(tid);
               videoTimers.delete(video);
               return;
@@ -299,7 +299,7 @@
 
   function boot() {
     if (isStrictHost && document.documentElement) {
-      document.documentElement.classList.add("ff-strict-host");
+      document.documentElement.classList.add("ne-strict-host");
     }
     enforceLayer0Gates();
     if (document.body) observeNode(document.body);

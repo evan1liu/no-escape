@@ -195,7 +195,7 @@ export async function generateDeviceP12(
   const now = new Date();
   cert.validity.notBefore = new Date(now.getTime() - 3600_000);
   cert.validity.notAfter = new Date(now.getTime() + 10 * 365 * 86400_000);
-  cert.setSubject([{ name: 'commonName', value: `Focus Fortress Device ${deviceLabel}` }]);
+  cert.setSubject([{ name: 'commonName', value: `No Escape Device ${deviceLabel}` }]);
   cert.setIssuer(caCert.subject.attributes);
   cert.setExtensions([
     { name: 'basicConstraints', cA: false },
@@ -207,7 +207,7 @@ export async function generateDeviceP12(
   // Use legacy 3DES PBE so Apple iOS/macOS mobileconfig importer always accepts the .p12 cleanly
   const p12Asn1 = forge.pkcs12.toPkcs12Asn1(privKey, [cert, caCert], p12Password, {
     algorithm: '3des',
-    friendlyName: `Focus Fortress (${deviceLabel})`,
+    friendlyName: `No Escape (${deviceLabel})`,
   });
   return strToU8(forge.asn1.toDer(p12Asn1).getBytes());
 }

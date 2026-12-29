@@ -1,4 +1,4 @@
-// Focus Fortress Local On-Device Neural Vision Classifier (MobileNetV2Mid + TFJS WASM)
+// No Escape Vision Shield — Local On-Device Neural Vision Classifier (MobileNetV2Mid + TFJS WASM)
 // Runs 100% locally inside the browser offscreen document — zero cloud calls.
 
 const CLASSES = ["Drawing", "Hentai", "Neutral", "Porn", "Sexy"];

@@ -3,7 +3,7 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Focus Fortress</title>
+<title>No Escape</title>
 <style>
   :root {
     --bg: #090b10;
@@ -304,6 +304,102 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
   .toast.err { border-color: rgba(248,113,113,0.45); color: #fecaca; }
 
   .empty { color: var(--muted); font-size: 13px; padding: 20px 4px; }
+  .setup-strip {
+    background: #0d1118;
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .setup-strip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .setup-caps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .setup-cap {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .setup-cap.ready { color: var(--fg); }
+  .setup-cap-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--muted);
+  }
+  .setup-cap.ready .setup-cap-dot { background: var(--mint); }
+  .setup-cap.notice .setup-cap-dot { background: var(--accent); }
+  .setup-actions-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .setup-cmd-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .setup-cmd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--fg);
+    background: #07090e;
+    border: none;
+    border-radius: 7px;
+    padding: 6px 10px;
+    word-break: break-all;
+  }
+  .setup-link-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    padding: 4px 2px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .setup-link-btn:hover { color: var(--fg); }
+  .setup-dismiss-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .setup-dismiss-btn:hover { background: rgba(255,255,255,0.05); color: var(--fg); }
+  .enroll-note {
+    background: #07090e;
+    color: var(--muted);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .enroll-note code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--fg);
+  }
   details.log-box { border-top: 1px solid var(--hairline); padding-top: 12px; }
   details.log-box summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 500; }
 
@@ -323,7 +419,7 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
         <div class="brand-mark">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </div>
-        <span class="brand-name">Focus Fortress</span>
+        <span class="brand-name">No Escape</span>
       </div>
       <nav class="nav">
         <button class="nav-btn active" data-view="sessions" onclick="showView('sessions')"><span>Sessions</span><span class="kbd">1</span></button>
@@ -377,6 +473,8 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
           </div>
         </div>
 
+        <div id="sessions-setup-strip" class="setup-strip" style="display:none;"></div>
+
         <div>
           <div class="sec-label">Active Now</div>
           <div class="row-list" id="active-sessions-list"></div>
@@ -416,6 +514,8 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
             <button class="btn-primary" onclick="openEnrollModal()"><span>Add Device</span></button>
           </div>
         </div>
+
+        <div id="devices-setup-strip" class="setup-strip" style="display:none;"></div>
 
         <div class="split">
           <div class="master-pane">
@@ -474,6 +574,8 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
               <button type="button" class="switch" id="sw-hive" onclick="toggleSwitch(this)"></button>
             </div>
           </div>
+
+          <div class="row-list" id="settings-setup-rows"></div>
 
           <details class="log-box">
             <summary>Recent Enforcement Activity</summary>
@@ -605,6 +707,7 @@ export const DASHBOARD_HTML = String.raw`<!doctype html>
       <label>Device Name</label>
       <input id="em-name" class="input" placeholder="macbook-pro" />
     </div>
+    <div id="em-mdm-note" class="enroll-note" style="display:none;"></div>
     <div class="modal-foot">
       <button type="button" class="btn-ghost" onclick="closeModal('modal-enroll')">Cancel</button>
       <button type="button" class="btn-primary" onclick="submitEnroll()">Download Profile</button>
@@ -631,7 +734,167 @@ let enrollPlat = 'macOS';
 let selectedTz = 'America/Chicago';
 let selectedSantaType = 'SIGNINGID';
 
-function getToken() { return (localStorage.getItem('ff_tok') || '').trim(); }
+function getToken() { return (localStorage.getItem('ne_tok') || localStorage.getItem('ff_tok') || '').trim(); }
+function setupDismissKey(setup) {
+  const host = (STATE && STATE.server_hostname) || location.host || 'default';
+  const sig = (setup.apple_mdm_ready ? '1' : '0') + (setup.admin_token_configured ? '1' : '0');
+  return 'ne_setup_dismiss_v1:' + host + ':' + sig;
+}
+function dismissSetupStrip() {
+  if (!STATE || !STATE.setup_status) return;
+  localStorage.setItem(setupDismissKey(STATE.setup_status), '1');
+  renderSetupSurfaces();
+}
+async function copyText(text, label) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    toast(label || 'Copied to clipboard');
+  } catch {
+    toast('Copy failed', true);
+  }
+}
+function copyFromAttr(btn, label) {
+  const val = btn && btn.getAttribute('data-copy');
+  if (val) copyText(val, label);
+}
+function renderSetupSurfaces() {
+  const setup = (STATE && STATE.setup_status) || {
+    admin_token_configured: Boolean(STATE && STATE.auth_required),
+    mdm_ca_configured: false,
+    apns_configured: false,
+    gateway_configured: false,
+    apple_mdm_ready: false
+  };
+  const host = (STATE && STATE.server_hostname) || location.host;
+  const dohUrl = 'https://' + host + '/dns-query/device';
+  const addMdmCmd = './scripts/setup.sh --add-mdm';
+
+  const sessStrip = document.getElementById('sessions-setup-strip');
+  const needsAttention = !setup.apple_mdm_ready || !setup.admin_token_configured;
+  const dismissed = localStorage.getItem(setupDismissKey(setup)) === '1';
+  if (!needsAttention || dismissed) {
+    sessStrip.style.display = 'none';
+    sessStrip.innerHTML = '';
+  } else {
+    sessStrip.style.display = 'flex';
+    sessStrip.innerHTML =
+      '<div class="setup-strip-head">' +
+        '<div class="setup-caps">' +
+          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Santa, and Windows Ready</span></span>' +
+          (!setup.apple_mdm_ready ? '<span class="setup-cap"><span class="setup-cap-dot"></span><span>Apple MDM Pending</span></span>' : '') +
+          (!setup.admin_token_configured ? '<span class="setup-cap notice"><span class="setup-cap-dot"></span><span>Admin Token Unset</span></span>' : '') +
+        '</div>' +
+        '<button type="button" class="setup-dismiss-btn" onclick="dismissSetupStrip()">Dismiss</button>' +
+      '</div>' +
+      (!setup.apple_mdm_ready
+        ? '<div class="setup-actions-row">' +
+            '<div class="setup-cmd-wrap">' +
+              '<span class="item-sub">Add iPhone, iPad, and Mac MDM anytime:</span>' +
+              '<code class="setup-cmd">' + esc(addMdmCmd) + '</code>' +
+            '</div>' +
+            '<button type="button" class="setup-link-btn" onclick="copyText(\'' + addMdmCmd + '\', \'Copied setup command\')">Copy command</button>' +
+          '</div>'
+        : '') +
+      (!setup.admin_token_configured
+        ? '<div class="setup-actions-row">' +
+            '<span class="item-sub">ADMIN_TOKEN is not set yet. Set it in Cloudflare Workers secrets or run ./scripts/setup.sh to require authentication for edits.</span>' +
+            '<button type="button" class="setup-link-btn" onclick="showView(\'settings\')">Open Settings</button>' +
+          '</div>'
+        : '');
+  }
+
+  const devStrip = document.getElementById('devices-setup-strip');
+  if (!setup.apple_mdm_ready) {
+    devStrip.style.display = 'flex';
+    devStrip.innerHTML =
+      '<div class="setup-strip-head">' +
+        '<div class="setup-caps">' +
+          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Santa, and Windows Ready</span></span>' +
+          '<span class="setup-cap"><span class="setup-cap-dot"></span><span>Apple MDM Pending</span></span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="setup-actions-row">' +
+        '<div class="setup-cmd-wrap">' +
+          '<span class="item-sub">Encrypted DNS endpoint</span>' +
+          '<code class="setup-cmd">' + esc(dohUrl) + '</code>' +
+        '</div>' +
+        '<button type="button" class="setup-link-btn" data-copy="' + esc(dohUrl) + '" onclick="copyFromAttr(this, \'Copied DoH URL\')">Copy URL</button>' +
+      '</div>' +
+      '<div class="setup-actions-row">' +
+        '<div class="setup-cmd-wrap">' +
+          '<span class="item-sub">Enable Apple MDM for iPhone, iPad, and Mac</span>' +
+          '<code class="setup-cmd">' + esc(addMdmCmd) + '</code>' +
+        '</div>' +
+        '<button type="button" class="setup-link-btn" onclick="copyText(\'' + addMdmCmd + '\', \'Copied setup command\')">Copy command</button>' +
+      '</div>';
+  } else {
+    devStrip.style.display = 'none';
+    devStrip.innerHTML = '';
+  }
+
+  const setRows = document.getElementById('settings-setup-rows');
+  if (setRows) {
+    setRows.innerHTML =
+      '<div class="row-item" style="cursor:default;">' +
+        '<div class="row-main">' +
+          '<div class="row-title">Encrypted DNS, Santa, and Windows</div>' +
+          '<div class="row-sub"><span>' + esc(dohUrl) + '</span></div>' +
+        '</div>' +
+        '<div class="row-right">' +
+          '<span class="state-tag live">Ready</span>' +
+          '<button type="button" class="setup-link-btn" data-copy="' + esc(dohUrl) + '" onclick="copyFromAttr(this, \'Copied DoH URL\')">Copy URL</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row-item" style="cursor:default;">' +
+        '<div class="row-main">' +
+          '<div class="row-title">Apple MDM</div>' +
+          '<div class="row-sub"><span>' + (setup.apple_mdm_ready ? 'Private MDM CA and APNs push certificate configured' : 'Run ./scripts/setup.sh --add-mdm to enable iPhone, iPad, and Mac enrollment') + '</span></div>' +
+        '</div>' +
+        '<div class="row-right">' +
+          '<span class="state-tag ' + (setup.apple_mdm_ready ? 'live' : '') + '">' + (setup.apple_mdm_ready ? 'Ready' : 'Pending') + '</span>' +
+          (!setup.apple_mdm_ready ? '<button type="button" class="setup-link-btn" onclick="copyText(\'' + addMdmCmd + '\', \'Copied setup command\')">Copy command</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="row-item" style="cursor:default;">' +
+        '<div class="row-main">' +
+          '<div class="row-title">Admin Authentication</div>' +
+          '<div class="row-sub"><span>' + (setup.admin_token_configured ? 'ADMIN_TOKEN secret is active on this Worker' : 'ADMIN_TOKEN is unset — add it in Cloudflare Workers secrets to protect edits') + '</span></div>' +
+        '</div>' +
+        '<div class="row-right"><span class="state-tag ' + (setup.admin_token_configured ? 'live' : '') + '">' + (setup.admin_token_configured ? 'Configured' : 'Unset') + '</span></div>' +
+      '</div>' +
+      '<div class="row-item" style="cursor:default;">' +
+        '<div class="row-main">' +
+          '<div class="row-title">Cloudflare Zero Trust Gateway</div>' +
+          '<div class="row-sub"><span>' + (setup.gateway_configured ? 'Gateway DNS or API sync is configured' : 'Optional unlimited DNS tier on Cloudflare Free') + '</span></div>' +
+        '</div>' +
+        '<div class="row-right"><span class="state-tag ' + (setup.gateway_configured ? 'live' : '') + '">' + (setup.gateway_configured ? 'Configured' : 'Optional') + '</span></div>' +
+      '</div>';
+  }
+  updateEnrollNote();
+}
+function updateEnrollNote() {
+  const note = document.getElementById('em-mdm-note');
+  if (!note) return;
+  const ready = Boolean(STATE && STATE.setup_status && STATE.setup_status.apple_mdm_ready);
+  if (!ready && enrollPlat !== 'Windows') {
+    note.style.display = 'block';
+    note.innerHTML = 'Apple MDM certificates are not configured yet. Run <code>./scripts/setup.sh --add-mdm</code> first, or switch Platform to Windows PC for immediate Quick Start lockdown.';
+  } else {
+    note.style.display = 'none';
+    note.innerHTML = '';
+  }
+}
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -645,7 +908,7 @@ function toast(msg, isErr) {
 async function api(path, method = 'GET', body = null) {
   const headers = {};
   const tok = getToken();
-  if (tok) headers['x-fortress-token'] = tok;
+  if (tok) headers['x-no-escape-token'] = tok;
   if (body !== null) headers['content-type'] = 'application/json';
   const r = await fetch(path, { method, headers, body: body !== null ? JSON.stringify(body) : undefined });
   const text = await r.text();
@@ -979,6 +1242,7 @@ function selectPlat(p) {
   enrollPlat = p;
   document.getElementById('dd-plat-label').textContent = p === 'iOS' ? 'iPhone / iPad' : p;
   document.getElementById('dd-plat').classList.remove('open');
+  updateEnrollNote();
 }
 function selectSantaType(t) {
   selectedSantaType = t;
@@ -1162,6 +1426,7 @@ async function deleteCurrentBlocklist() {
 
 function openEnrollModal() {
   document.getElementById('em-name').value = '';
+  updateEnrollNote();
   openModal('modal-enroll');
 }
 
@@ -1169,15 +1434,23 @@ async function submitEnroll() {
   const name = document.getElementById('em-name').value.trim() || 'device';
   const headers = { 'content-type': 'application/json' };
   const tok = getToken();
-  if (tok) headers['x-fortress-token'] = tok;
+  if (tok) headers['x-no-escape-token'] = tok;
   const r = await fetch('/api/devices/enroll', {
     method: 'POST', headers, body: JSON.stringify({ device_name: name, platform: enrollPlat })
   });
-  if (!r.ok) return toast('Enroll failed: ' + await r.text(), true);
+  if (!r.ok) {
+    const raw = await r.text();
+    let msg = raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.error) msg = parsed.error;
+    } catch {}
+    return toast(msg || ('Enroll failed (HTTP ' + r.status + ')'), true);
+  }
   const blob = await r.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = enrollPlat === 'Windows' ? ('windows-lockdown-' + name + '.ps1') : ('00-mdm-enroll-' + name + '.mobileconfig');
+  a.download = enrollPlat === 'Windows' ? ('no-escape-windows-lockdown-' + name + '.ps1') : ('no-escape-mdm-enroll-' + name + '.mobileconfig');
   a.click();
   closeModal('modal-enroll');
   toast('Profile downloaded');
@@ -1197,12 +1470,12 @@ async function forceReconcile() {
 }
 
 function saveTokenOnly() {
-  localStorage.setItem('ff_tok', document.getElementById('set-token').value.trim());
+  localStorage.setItem('ne_tok', document.getElementById('set-token').value.trim());
   toast('Admin token saved locally');
 }
 
 async function saveSettings() {
-  localStorage.setItem('ff_tok', document.getElementById('set-token').value.trim());
+  localStorage.setItem('ne_tok', document.getElementById('set-token').value.trim());
   await api('/api/settings', 'PUT', {
     timezone: selectedTz,
     gateway_doh_url: document.getElementById('set-gateway').value.trim(),
@@ -1216,6 +1489,7 @@ async function saveSettings() {
 async function refresh() {
   try {
     STATE = await api('/api/status');
+    renderSetupSurfaces();
     renderSessions();
     renderBlocklists();
     renderDevices();

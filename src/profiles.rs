@@ -6,13 +6,13 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use uuid::Uuid;
 
-pub const IOS_BASE_PROFILE_ID: &str = "dev.focusfortress.ios.base";
-pub const IOS_ADULT_PROFILE_ID: &str = "dev.focusfortress.ios.adult";
-pub const IOS_APPS_PROFILE_ID: &str = "dev.focusfortress.ios.apps";
-pub const MACOS_BASE_PROFILE_ID: &str = "dev.focusfortress.macos.base";
-pub const MACOS_BROWSER_PROFILE_ID: &str = "dev.focusfortress.macos.browsers";
-pub const MACOS_SAFARI_PROFILE_ID: &str = "dev.focusfortress.macos.safari";
-pub const MDM_ENROLL_PROFILE_ID: &str = "dev.focusfortress.mdm.enroll";
+pub const IOS_BASE_PROFILE_ID: &str = "dev.noescape.ios.base";
+pub const IOS_ADULT_PROFILE_ID: &str = "dev.noescape.ios.adult";
+pub const IOS_APPS_PROFILE_ID: &str = "dev.noescape.ios.apps";
+pub const MACOS_BASE_PROFILE_ID: &str = "dev.noescape.macos.base";
+pub const MACOS_BROWSER_PROFILE_ID: &str = "dev.noescape.macos.browsers";
+pub const MACOS_SAFARI_PROFILE_ID: &str = "dev.noescape.macos.safari";
+pub const MDM_ENROLL_PROFILE_ID: &str = "dev.noescape.mdm.enroll";
 
 fn dict_to_xml(dict: &Dictionary) -> Result<String> {
     let mut buf = Vec::new();
@@ -29,7 +29,7 @@ fn base_profile(identifier: &str, display_name: &str, desc: &str, non_removable:
     d.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
     d.insert("PayloadDisplayName".into(), Value::String(display_name.into()));
     d.insert("PayloadDescription".into(), Value::String(desc.into()));
-    d.insert("PayloadOrganization".into(), Value::String("Focus Fortress".into()));
+    d.insert("PayloadOrganization".into(), Value::String("No Escape".into()));
     d.insert("PayloadRemovalDisallowed".into(), Value::Boolean(non_removable));
     d
 }
@@ -47,7 +47,7 @@ fn dns_settings_payload(doh_url: &str, identifier: &str) -> Value {
     p.insert("PayloadVersion".into(), Value::Integer(1.into()));
     p.insert("PayloadIdentifier".into(), Value::String(identifier.into()));
     p.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
-    p.insert("PayloadDisplayName".into(), Value::String("Focus Fortress Encrypted DNS".into()));
+    p.insert("PayloadDisplayName".into(), Value::String("No Escape Encrypted DNS".into()));
     p.insert("ProhibitDisablement".into(), Value::Boolean(true));
     p.insert("DNSSettings".into(), Value::Dictionary(dns_settings));
     p.insert("OnDemandRules".into(), Value::Array(vec![Value::Dictionary(connect_rule)]));
@@ -66,7 +66,7 @@ pub fn base_profile_hash(policy: &PolicyConfig, platform: &str) -> String {
     h.update(b"\n");
     if platform == "macOS" {
         // macOSBase contains com.apple.system-extension-policy and stays immutable after initial
-        // enrollment; updatable Safari adult filter lives in separate dev.focusfortress.macos.safari.
+        // enrollment; updatable Safari adult filter lives in separate dev.noescape.macos.safari.
         h.update(b"macos-base-immutable\n");
         h.update(if policy.adult_block.enabled && policy.adult_block.macos_safari_adult_filter {
             b"safari_adult=1\n"
@@ -107,7 +107,7 @@ pub fn build_ios_base_profile(host: &str, device_tag: &str) -> Result<String> {
     restrict.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
     restrict.insert(
         "PayloadDisplayName".into(),
-        Value::String("Focus Fortress Anti-Bypass Restrictions".into()),
+        Value::String("No Escape Anti-Bypass Restrictions".into()),
     );
     restrict.insert("allowVPNCreation".into(), Value::Boolean(false));
     restrict.insert("forceAutomaticDateAndTime".into(), Value::Boolean(true));
@@ -118,7 +118,7 @@ pub fn build_ios_base_profile(host: &str, device_tag: &str) -> Result<String> {
 
     let mut root = base_profile(
         IOS_BASE_PROFILE_ID,
-        "Focus Fortress — iOS Base Lockdown",
+        "No Escape — iOS Base Lockdown",
         "Supervised encrypted DoH DNS + anti-bypass OS restrictions (non-removable).",
         true,
     );
@@ -132,9 +132,9 @@ pub fn build_ios_base_profile(host: &str, device_tag: &str) -> Result<String> {
     dict_to_xml(&root)
 }
 
-/// Separate MDM-managed iOS / iPadOS Adult Content Filter profile (`dev.focusfortress.ios.adult`).
+/// Separate MDM-managed iOS / iPadOS Adult Content Filter profile (`dev.noescape.ios.adult`).
 /// Kept separate from the USB-installed base profile so MDM can push and update it over-the-air
-/// via APNs without colliding with USB-owned `dev.focusfortress.ios.base` (MCMDMErrorDomain 12013).
+/// via APNs without colliding with USB-owned `dev.noescape.ios.base` (MCMDMErrorDomain 12013).
 pub fn build_ios_adult_filter_profile(policy: &PolicyConfig) -> Result<String> {
     let mut restrict = Dictionary::new();
     restrict.insert("PayloadType".into(), Value::String("com.apple.applicationaccess".into()));
@@ -146,7 +146,7 @@ pub fn build_ios_adult_filter_profile(policy: &PolicyConfig) -> Result<String> {
     restrict.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
     restrict.insert(
         "PayloadDisplayName".into(),
-        Value::String("Focus Fortress Explicit Content Restrictions".into()),
+        Value::String("No Escape Explicit Content Restrictions".into()),
     );
     restrict.insert("allowExplicitContent".into(), Value::Boolean(false));
     restrict.insert("allowBookstoreErotica".into(), Value::Boolean(false));
@@ -170,7 +170,7 @@ pub fn build_ios_adult_filter_profile(policy: &PolicyConfig) -> Result<String> {
         );
         webfilter.insert(
             "PayloadDisplayName".into(),
-            Value::String("Focus Fortress Adult Content Filter".into()),
+            Value::String("No Escape Adult Content Filter".into()),
         );
         webfilter.insert("FilterType".into(), Value::String("BuiltIn".into()));
         webfilter.insert("AutoFilterEnabled".into(), Value::Boolean(true));
@@ -179,7 +179,7 @@ pub fn build_ios_adult_filter_profile(policy: &PolicyConfig) -> Result<String> {
 
     let mut root = base_profile(
         IOS_ADULT_PROFILE_ID,
-        "Focus Fortress — Adult Content Shield",
+        "No Escape — Adult Content Shield",
         "Apple Built-In Adult Web Filter + explicit content restrictions (non-removable).",
         true,
     );
@@ -201,7 +201,7 @@ pub fn build_ios_app_block_profile(bundle_ids: &BTreeSet<String>) -> Result<Stri
     restrict.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
     restrict.insert(
         "PayloadDisplayName".into(),
-        Value::String("Focus Fortress Scheduled App Block".into()),
+        Value::String("No Escape Scheduled App Block".into()),
     );
     restrict.insert(
         "blockedAppBundleIDs".into(),
@@ -210,8 +210,8 @@ pub fn build_ios_app_block_profile(bundle_ids: &BTreeSet<String>) -> Result<Stri
 
     let mut root = base_profile(
         IOS_APPS_PROFILE_ID,
-        "Focus Fortress — Scheduled iOS App Restrictions",
-        "Dynamically updated by Focus Fortress MDM schedule engine.",
+        "No Escape — Scheduled iOS App Restrictions",
+        "Dynamically updated by No Escape MDM schedule engine.",
         true,
     );
     root.insert("PayloadContent".into(), Value::Array(vec![Value::Dictionary(restrict)]));
@@ -276,7 +276,7 @@ pub fn build_macos_base_profile(policy: &PolicyConfig, host: &str) -> Result<Str
             policy.santa_extension_bundle_id, policy.santa_team_id
         )),
     );
-    santa_fda_entry.insert("Comment".into(), Value::String("Allow Focus Fortress Santa daemon Full Disk Access".into()));
+    santa_fda_entry.insert("Comment".into(), Value::String("Allow No Escape Santa daemon Full Disk Access".into()));
     santa_fda_entry.insert("Identifier".into(), Value::String(policy.santa_extension_bundle_id.clone()));
     santa_fda_entry.insert("IdentifierType".into(), Value::String("bundleID".into()));
 
@@ -307,7 +307,7 @@ pub fn build_macos_base_profile(policy: &PolicyConfig, host: &str) -> Result<Str
     santa_prefs.insert("PayloadVersion".into(), Value::Integer(1.into()));
     santa_prefs.insert("PayloadIdentifier".into(), Value::String(format!("{}.santa", MACOS_BASE_PROFILE_ID)));
     santa_prefs.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
-    santa_prefs.insert("PayloadDisplayName".into(), Value::String("Focus Fortress Santa Configuration".into()));
+    santa_prefs.insert("PayloadDisplayName".into(), Value::String("No Escape Santa Configuration".into()));
     santa_prefs.insert("SyncBaseURL".into(), Value::String(santa_url));
     santa_prefs.insert("SyncEnableProtoTransfer".into(), Value::Boolean(false));
     santa_prefs.insert("SyncClientContentEncoding".into(), Value::String("none".into()));
@@ -368,7 +368,7 @@ pub fn build_macos_base_profile(policy: &PolicyConfig, host: &str) -> Result<Str
 
     let mut root = base_profile(
         MACOS_BASE_PROFILE_ID,
-        "Focus Fortress — macOS SIP-Locked Base",
+        "No Escape — macOS SIP-Locked Base",
         "SIP-protected DoH DNS + Non-Removable North Pole Security Santa + Browser Policy.",
         true,
     );
@@ -430,7 +430,7 @@ pub fn build_macos_browser_profile(policy: &PolicyConfig, eff: &EffectiveState) 
 
     let mut root = base_profile(
         MACOS_BROWSER_PROFILE_ID,
-        "Focus Fortress — macOS Browser & ML NSFW Shield",
+        "No Escape — macOS Browser & ML NSFW Shield",
         "Dynamically updated browser URLBlocklist + SafeSearch + non-removable local ML NSFW Shield.",
         true,
     );
@@ -439,7 +439,7 @@ pub fn build_macos_browser_profile(policy: &PolicyConfig, eff: &EffectiveState) 
     dict_to_xml(&root)
 }
 
-/// Separate macOS Safari Adult Content Filter profile (`dev.focusfortress.macos.safari`).
+/// Separate macOS Safari Adult Content Filter profile (`dev.noescape.macos.safari`).
 /// Enables Apple's built-in macOS adult web filter (`com.apple.familycontrols.contentfilter`),
 /// and denies NSFW-heavy social sites inside Safari so they can only be opened in ML-filtered
 /// Chrome/Brave during free windows — while keeping Safari 100% functional for normal work.
@@ -457,7 +457,7 @@ pub fn build_macos_safari_filter_profile(policy: &PolicyConfig) -> Result<String
     cf.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
     cf.insert(
         "PayloadDisplayName".into(),
-        Value::String("Focus Fortress Safari Adult Filter".into()),
+        Value::String("No Escape Safari Adult Filter".into()),
     );
     cf.insert("restrictWeb".into(), Value::Boolean(true));
     cf.insert("useContentFilter".into(), Value::Boolean(true));
@@ -477,7 +477,7 @@ pub fn build_macos_safari_filter_profile(policy: &PolicyConfig) -> Result<String
 
     let mut root = base_profile(
         MACOS_SAFARI_PROFILE_ID,
-        "Focus Fortress — macOS Safari Adult Shield",
+        "No Escape — macOS Safari Adult Shield",
         "Apple built-in macOS adult web filter + blocks unfiltered social feeds in Safari.",
         true,
     );
@@ -507,7 +507,7 @@ pub fn build_mdm_enrollment_profile(
     pkcs12.insert("PayloadUUID".into(), Value::String(cert_uuid.clone()));
     pkcs12.insert(
         "PayloadDisplayName".into(),
-        Value::String(format!("Focus Fortress Identity ({})", device_label)),
+        Value::String(format!("No Escape Identity ({})", device_label)),
     );
     pkcs12.insert("PayloadCertificateFileName".into(), Value::String(format!("{}.p12", device_label)));
     pkcs12.insert("Password".into(), Value::String(p12_password.into()));
@@ -521,7 +521,7 @@ pub fn build_mdm_enrollment_profile(
         Value::String(format!("{}.mdm", MDM_ENROLL_PROFILE_ID)),
     );
     mdm.insert("PayloadUUID".into(), Value::String(Uuid::new_v4().to_string().to_uppercase()));
-    mdm.insert("PayloadDisplayName".into(), Value::String("Focus Fortress MDM".into()));
+    mdm.insert("PayloadDisplayName".into(), Value::String("No Escape MDM".into()));
     mdm.insert("ServerURL".into(), Value::String(format!("https://{}/mdm/connect", host)));
     mdm.insert("CheckInURL".into(), Value::String(format!("https://{}/mdm/checkin", host)));
     mdm.insert("Topic".into(), Value::String(apns_topic.into()));
@@ -543,8 +543,8 @@ pub fn build_mdm_enrollment_profile(
     // profile (01-iphone/ipad-supervised-base) and SIP-locked MDM profiles (01-macos-sip-locked-base).
     let mut root = base_profile(
         MDM_ENROLL_PROFILE_ID,
-        &format!("Focus Fortress MDM Enrollment ({})", device_label),
-        "Enrolls this device into your personal $0 Focus Fortress MDM server.",
+        &format!("No Escape MDM Enrollment ({})", device_label),
+        "Enrolls this device into your personal $0 No Escape MDM server.",
         false,
     );
     if is_mac {
@@ -625,7 +625,7 @@ pub fn generate_ephemeral_device_p12(
 ) -> Result<Vec<u8>> {
     use std::process::Command;
     anyhow::ensure!(ca_crt.exists() && ca_key.exists(), "MDM CA cert/key not found");
-    let work = std::env::temp_dir().join(format!("ff-enroll-{}", Uuid::new_v4()));
+    let work = std::env::temp_dir().join(format!("ne-enroll-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&work)?;
     let dev_key = work.join("dev.key");
     let dev_csr = work.join("dev.csr");
@@ -634,7 +634,7 @@ pub fn generate_ephemeral_device_p12(
     let serial_file = work.join("ca.srl");
 
     let s1 = Command::new("openssl")
-        .args(["req", "-newkey", "rsa:2048", "-nodes", "-subj", &format!("/CN=focus-fortress-{}", device_name), "-keyout"])
+        .args(["req", "-newkey", "rsa:2048", "-nodes", "-subj", &format!("/CN=no-escape-{}", device_name), "-keyout"])
         .arg(&dev_key)
         .arg("-out")
         .arg(&dev_csr)
@@ -710,7 +710,7 @@ pub fn generate_device_p12(ca_dir: &Path, device_name: &str, password: &str) -> 
                 "-days",
                 "3650",
                 "-subj",
-                "/CN=Focus Fortress Private MDM CA",
+                "/CN=No Escape MDM CA",
                 "-keyout",
             ])
             .arg(&ca_key)
@@ -733,7 +733,7 @@ pub fn generate_device_p12(ca_dir: &Path, device_name: &str, password: &str) -> 
             "rsa:2048",
             "-nodes",
             "-subj",
-            &format!("/CN=focus-fortress-{}", device_name),
+            &format!("/CN=no-escape-{}", device_name),
             "-keyout",
         ])
         .arg(&dev_key)
@@ -799,7 +799,7 @@ mod tests {
         let p = PolicyConfig::load(Path::new("config/policy.example.toml")).unwrap();
         let eff = p.evaluate(Utc::now(), &RuntimeOverrides::default());
 
-        let ios_base = build_ios_base_profile("focus.example.com", "iphone").unwrap();
+        let ios_base = build_ios_base_profile("no-escape.example.com", "iphone").unwrap();
         let v1: Value = plist::from_bytes(ios_base.as_bytes()).unwrap();
         assert!(ios_base.contains("ProhibitDisablement"));
         assert!(ios_base.contains("allowVPNCreation"));
@@ -814,7 +814,7 @@ mod tests {
         let ios_adult = build_ios_adult_filter_profile(&p_adult).unwrap();
         let v_adult: Value = plist::from_bytes(ios_adult.as_bytes()).unwrap();
         assert!(v_adult.as_dictionary().is_some());
-        assert!(ios_adult.contains("dev.focusfortress.ios.adult"));
+        assert!(ios_adult.contains("dev.noescape.ios.adult"));
         assert!(ios_adult.contains("com.apple.webcontent-filter"));
         assert!(ios_adult.contains("AutoFilterEnabled"));
         assert!(ios_adult.contains("allowExplicitContent"));
@@ -830,8 +830,9 @@ mod tests {
         assert!(ios_apps.contains("blockedAppBundleIDs"));
         assert!(v2.as_dictionary().is_some());
 
-        let mac_base = build_macos_base_profile(&p, "focus.example.com").unwrap();
+        let mac_base = build_macos_base_profile(&p, "no-escape.example.com").unwrap();
         let v3: Value = plist::from_bytes(mac_base.as_bytes()).unwrap();
+        assert!(mac_base.contains("dev.noescape.macos.base"));
         assert!(mac_base.contains("NonRemovableSystemExtensions"));
         assert!(!mac_base.contains("NonRemovableFromUISystemExtensions"));
         assert!(mac_base.contains("ZMCG7MLDV9"));
@@ -848,7 +849,7 @@ mod tests {
         assert!(v4.as_dictionary().is_some());
 
         let ios_enroll = build_mdm_enrollment_profile(
-            "focus.example.com",
+            "no-escape.example.com",
             "com.apple.mgmt.External.test",
             b"dummy-p12",
             "pw",
@@ -865,7 +866,7 @@ mod tests {
         assert!(!ios_enroll.contains("per-user-connections"));
 
         let mac_enroll = build_mdm_enrollment_profile(
-            "focus.example.com",
+            "no-escape.example.com",
             "com.apple.mgmt.External.test",
             b"dummy-p12",
             "pw",
@@ -881,7 +882,7 @@ mod tests {
             "EXAMPLE123".to_string(),
             vec!["com.example.camera.extension".to_string()],
         );
-        let mac_base_ext = build_macos_base_profile(&p_ext, "focus.example.com").unwrap();
+        let mac_base_ext = build_macos_base_profile(&p_ext, "no-escape.example.com").unwrap();
         assert!(mac_base_ext.contains("EXAMPLE123"));
         assert!(mac_base_ext.contains("com.example.camera.extension"));
 

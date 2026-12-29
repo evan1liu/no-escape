@@ -131,6 +131,14 @@ export interface ActiveSessionInfo {
   remaining_minutes: number | null;
 }
 
+export interface SetupStatus {
+  admin_token_configured: boolean;
+  mdm_ca_configured: boolean;
+  apns_configured: boolean;
+  gateway_configured: boolean;
+  apple_mdm_ready: boolean;
+}
+
 export interface EffectiveState {
   evaluated_at_iso: string;
   local_time_str: string;

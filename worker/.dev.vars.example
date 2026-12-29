@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local wrangler dev, or fill in during 1-click "Deploy to Cloudflare".
+# Generate a strong secret with: openssl rand -hex 32
+ADMIN_TOKEN=

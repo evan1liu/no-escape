@@ -95,7 +95,7 @@ def main():
     parser.add_argument(
         "--host",
         default=None,
-        help="Your Focus Fortress public hostname (e.g. focus.yourdomain.com) injected into manifest.json in-memory",
+        help="Your No Escape public hostname (e.g. no-escape.yourdomain.com) injected into manifest.json in-memory",
     )
     args = parser.parse_args()
 

@@ -1,11 +1,11 @@
-# Focus Fortress Policy Example
+# No Escape Policy Example
 # Copy to config/policy.toml and customize your domains, apps, timezone, and schedules.
 # All times are evaluated strictly in the server's IANA timezone.
 # Tightening changes apply immediately; loosening requires the weekly edit window
 # OR a mandatory cooldown_hours wait (never bypassable via the API).
 
 timezone = "America/Chicago"
-server_hostname = "focus.example.com"
+server_hostname = "no-escape.example.com"
 upstream_doh = "https://1.1.1.1/dns-query"
 upstream_doh_fallback = "https://1.0.0.1/dns-query"
 
@@ -61,7 +61,7 @@ always_block_domains = [
 ]
 
 # Always ALLOWED even during full-internet blackouts (all_websites = true) so MDM APNs pushes,
-# OS clock sync, and Focus Fortress check-ins never lose connectivity.
+# OS clock sync, and No Escape check-ins never lose connectivity.
 infra_allow_domains = [
   "push.apple.com",
   "courier.push.apple.com",
@@ -187,7 +187,7 @@ ios_bundle_ids = []
 [[blocklists.desktop_apps.santa_rules]]
 rule_type = "SIGNINGID"
 identifier = "53Q6R32WPB:com.hnc.Discord"
-custom_msg = "Focus Fortress: Discord is blocked during this focus session."
+custom_msg = "No Escape: Discord is blocked during this focus session."
 
 # ============================================================================
 # RECURRING SCHEDULES

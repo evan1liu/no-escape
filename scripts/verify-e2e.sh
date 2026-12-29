@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end live verification of Focus Fortress across all 4 protocols:
+# End-to-end live verification of No Escape across all 4 protocols:
 #   1. Schedule simulation CLI + .mobileconfig + PKCS#12 generation
 #   2. RFC 8484 DoH DNS (POST + GET, NXDOMAIN on blocked, NOERROR on allowed)
 #   3. Apple MDM CheckIn (Authenticate + TokenUpdate) & Connect (InstallProfile + InstalledApplicationList)
@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${1:-$ROOT_DIR/target/release/focus-fortress}"
+BIN="${1:-$ROOT_DIR/target/release/no-escape}"
 TMP_DIR="$(mktemp -d)"
 PORT=18443
 TOKEN="test-admin-token-e2e"
@@ -30,28 +30,29 @@ echo "=== [1/5] Schedule simulation & .mobileconfig + PKCS#12 generation ==="
 
 "$BIN" generate-profiles \
   --config "$POLICY" \
-  --host focus.example.com \
+  --host no-escape.example.com \
   --apns-topic com.apple.mgmt.External.00000000-0000-0000-0000-000000000000 \
   --pki-dir "$TMP_DIR/pki" \
   --out "$TMP_DIR/profiles"
 
 for f in \
-  00-mdm-enroll-iphone.mobileconfig \
-  00-mdm-enroll-ipad.mobileconfig \
-  00-mdm-enroll-macos.mobileconfig \
-  01-iphone-supervised-base.mobileconfig \
-  01-ipad-supervised-base.mobileconfig \
-  01-macos-sip-locked-base.mobileconfig \
-  02-ios-app-blocklist-current.mobileconfig \
-  02-macos-browsers-current.mobileconfig; do
+  no-escape-00-mdm-enroll-iphone.mobileconfig \
+  no-escape-00-mdm-enroll-ipad.mobileconfig \
+  no-escape-00-mdm-enroll-macos.mobileconfig \
+  no-escape-01-iphone-supervised-base.mobileconfig \
+  no-escape-01-ipad-supervised-base.mobileconfig \
+  no-escape-01-macos-sip-locked-base.mobileconfig \
+  no-escape-02-ios-app-blocklist-current.mobileconfig \
+  no-escape-02-macos-browsers-current.mobileconfig; do
   test -s "$TMP_DIR/profiles/$f"
 done
+grep -q "dev.noescape.macos.base" "$TMP_DIR/profiles/no-escape-01-macos-sip-locked-base.mobileconfig"
 echo "  PASS: All 8 Apple .mobileconfig profiles + private MDM CA + PKCS#12 certs generated!"
 
-echo "=== [2/5] Starting Focus Fortress live on 127.0.0.1:$PORT ==="
+echo "=== [2/5] Starting No Escape live on 127.0.0.1:$PORT ==="
 "$BIN" serve \
   --config "$POLICY" \
-  --db "$TMP_DIR/fortress.db" \
+  --db "$TMP_DIR/no-escape.db" \
   --bind "127.0.0.1:$PORT" \
   --admin-token "$TOKEN" \
   >"$TMP_DIR/server.log" 2>&1 &
@@ -194,7 +195,7 @@ port, token = sys.argv[1], sys.argv[2]
 def req_json(path, obj, tok=None):
     headers = {"Content-Type": "application/json"}
     if tok:
-        headers["X-Fortress-Token"] = tok
+        headers["X-No-Escape-Token"] = tok
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
         data=json.dumps(obj).encode(),
@@ -242,7 +243,7 @@ with urllib.request.urlopen(dns_req, timeout=5) as r:
 # Verify dashboard HTML & status API
 with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
     html = r.read().decode()
-    assert "Focus Fortress" in html
+    assert "No Escape" in html
 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as r:
     st = json.loads(r.read())
     assert len(st["devices"]) == 1

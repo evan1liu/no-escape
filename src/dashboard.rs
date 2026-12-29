@@ -21,7 +21,8 @@ fn check_admin_auth(state: &AppState, headers: &HeaderMap) -> Result<(), (Status
         return Ok(());
     };
     let supplied = headers
-        .get("x-fortress-token")
+        .get("x-no-escape-token")
+        .or_else(|| headers.get("x-fortress-token"))
         .and_then(|v| v.to_str().ok())
         .or_else(|| {
             headers
@@ -34,7 +35,7 @@ fn check_admin_auth(state: &AppState, headers: &HeaderMap) -> Result<(), (Status
     } else {
         Err((
             StatusCode::UNAUTHORIZED,
-            "missing or invalid X-Fortress-Token / Authorization Bearer token".to_string(),
+            "missing or invalid X-No-Escape-Token / Authorization Bearer token".to_string(),
         ))
     }
 }
@@ -441,7 +442,7 @@ pub async fn api_enroll_device(
         h.insert(header::CONTENT_TYPE, "text/plain; charset=utf-8".parse().unwrap());
         h.insert(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"windows-lockdown-{}.ps1\"", slug).parse().unwrap(),
+            format!("attachment; filename=\"no-escape-windows-lockdown-{}.ps1\"", slug).parse().unwrap(),
         );
         return (StatusCode::OK, h, ps1).into_response();
     }
@@ -458,11 +459,11 @@ pub async fn api_enroll_device(
     } else {
         slug.clone()
     };
-    let p12 = match profiles::generate_ephemeral_device_p12(ca_crt, &ca_key, &label, "focus-fortress-enroll") {
+    let p12 = match profiles::generate_ephemeral_device_p12(ca_crt, &ca_key, &label, "no-escape-enroll") {
         Ok(b) => b,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     };
-    let xml = match profiles::build_mdm_enrollment_profile(host, topic, &p12, "focus-fortress-enroll", &label) {
+    let xml = match profiles::build_mdm_enrollment_profile(host, topic, &p12, "no-escape-enroll", &label) {
         Ok(x) => x,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     };
@@ -471,7 +472,7 @@ pub async fn api_enroll_device(
     h.insert(header::CONTENT_TYPE, "application/x-apple-aspen-config".parse().unwrap());
     h.insert(
         header::CONTENT_DISPOSITION,
-        format!("attachment; filename=\"00-mdm-enroll-{}.mobileconfig\"", label).parse().unwrap(),
+        format!("attachment; filename=\"no-escape-mdm-enroll-{}.mobileconfig\"", label).parse().unwrap(),
     );
     (StatusCode::OK, h, xml).into_response()
 }
@@ -538,15 +539,15 @@ New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -N
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
 foreach ($Rule in @(
-  @{{ Name = "FocusFortress-Block-UDP-53"; Proto = "UDP"; Port = 53 }},
-  @{{ Name = "FocusFortress-Block-TCP-53"; Proto = "TCP"; Port = 53 }},
-  @{{ Name = "FocusFortress-Block-TCP-853"; Proto = "TCP"; Port = 853 }}
+  @{{ Name = "NoEscape-Block-UDP-53"; Proto = "UDP"; Port = 53 }},
+  @{{ Name = "NoEscape-Block-TCP-53"; Proto = "TCP"; Port = 53 }},
+  @{{ Name = "NoEscape-Block-TCP-853"; Proto = "TCP"; Port = 853 }}
 )) {{
   Remove-NetFirewallRule -DisplayName $Rule.Name -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName $Rule.Name -Direction Outbound -Action Block -Protocol $Rule.Proto -RemotePort $Rule.Port | Out-Null
 }}
 
-Write-Host "Applied Focus Fortress Chrome/Edge/Brave/Firefox policies (Local ML NSFW Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
+Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies (No Escape Vision Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
 Write-Host "Point Windows Encrypted DNS (DoH) to: $DohUrl"
 "#
     )
@@ -561,7 +562,7 @@ pub async fn ext_updates_xml(State(state): State<AppState>) -> impl IntoResponse
         return (StatusCode::NOT_FOUND, "browser extension not configured").into_response();
     }
     let xml = format!(
-        "<?xml version='1.0' encoding='UTF-8'?>\n<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n  <app appid='{ext_id}'>\n    <updatecheck codebase='https://{host}/ext/focus-fortress-shield.crx' version='{ver}' />\n  </app>\n</gupdate>\n"
+        "<?xml version='1.0' encoding='UTF-8'?>\n<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>\n  <app appid='{ext_id}'>\n    <updatecheck codebase='https://{host}/ext/no-escape-shield.crx' version='{ver}' />\n  </app>\n</gupdate>\n"
     );
     let mut h = HeaderMap::new();
     h.insert(header::CONTENT_TYPE, "application/xml; charset=utf-8".parse().unwrap());
@@ -569,9 +570,9 @@ pub async fn ext_updates_xml(State(state): State<AppState>) -> impl IntoResponse
     (StatusCode::OK, h, xml).into_response()
 }
 
-/// Self-hosted signed CRX3 binary (`GET /ext/focus-fortress-shield.crx`).
+/// Self-hosted signed CRX3 binary (`GET /ext/no-escape-shield.crx`).
 pub async fn ext_crx(State(state): State<AppState>) -> impl IntoResponse {
-    let path = state.ext_dir.join("focus-fortress-shield.crx");
+    let path = state.ext_dir.join("no-escape-shield.crx");
     match tokio::fs::read(&path).await {
         Ok(bytes) => {
             let mut h = HeaderMap::new();
@@ -595,7 +596,7 @@ const DASHBOARD_HTML: &str = r#"<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Focus Fortress — Tighten-Only Control Plane</title>
+<title>No Escape — Tighten-Only Control Plane</title>
 <style>
   :root { --bg:#0c0d10; --s1:#14161c; --s2:#1b1e27; --line:#272c38; --fg:#eceff4; --muted:#9aa3b2; --accent:#f5bf42; --ok:#44d18a; --bad:#f06565; }
   * { box-sizing:border-box; }
@@ -629,7 +630,7 @@ const DASHBOARD_HTML: &str = r#"<!doctype html>
 <div class="wrap">
   <div class="bar">
     <div>
-      <div style="font-size:17px;font-weight:800;">Focus Fortress — $0 Self-Hosted Control Plane</div>
+      <div style="font-size:17px;font-weight:800;">No Escape — $0 Self-Hosted Control Plane</div>
       <div class="muted" id="clock">Loading...</div>
     </div>
     <div class="row" style="margin:0;">
@@ -717,10 +718,10 @@ const DASHBOARD_HTML: &str = r#"<!doctype html>
 </div>
 <script>
 const tokEl = document.getElementById('tok');
-tokEl.value = localStorage.getItem('ff_tok') || '';
-function saveTok(){ localStorage.setItem('ff_tok', tokEl.value.trim()); alert('Saved token locally.'); }
+tokEl.value = localStorage.getItem('ne_tok') || localStorage.getItem('ff_tok') || '';
+function saveTok(){ localStorage.setItem('ne_tok', tokEl.value.trim()); alert('Saved token locally.'); }
 async function api(path, body){
-  const opts = body ? { method:'POST', headers:{'content-type':'application/json','x-fortress-token':tokEl.value.trim()}, body:JSON.stringify(body) } : {};
+  const opts = body ? { method:'POST', headers:{'content-type':'application/json','x-no-escape-token':tokEl.value.trim()}, body:JSON.stringify(body) } : {};
   const r = await fetch(path, opts);
   const t = await r.text();
   if(!r.ok) { alert('HTTP '+r.status+': '+t); throw new Error(t); }
@@ -745,12 +746,12 @@ async function addBundle(){
 async function enrollDevice(){
   const name = document.getElementById('e-name').value.trim() || 'new-device';
   const plat = document.getElementById('e-plat').value;
-  const r = await fetch('/api/enroll/device', { method:'POST', headers:{'content-type':'application/json','x-fortress-token':tokEl.value.trim()}, body:JSON.stringify({device_name:name, platform:plat}) });
+  const r = await fetch('/api/enroll/device', { method:'POST', headers:{'content-type':'application/json','x-no-escape-token':tokEl.value.trim()}, body:JSON.stringify({device_name:name, platform:plat}) });
   if(!r.ok){ alert('HTTP '+r.status+': '+await r.text()); return; }
   const blob = await r.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = plat==='Windows' ? `windows-lockdown-${name}.ps1` : `00-mdm-enroll-${name}.mobileconfig`;
+  a.download = plat==='Windows' ? `no-escape-windows-lockdown-${name}.ps1` : `no-escape-mdm-enroll-${name}.mobileconfig`;
   a.click();
   refresh();
 }

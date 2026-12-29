@@ -1,18 +1,18 @@
 /* Fail-closed blur-before-paint on high-risk social/search/feed hosts until local ML clears media */
-html.ff-strict-host img:not([data-ff-state="safe"]):not([data-ff-state="skip"]):not([data-ff-state="blocked"]),
-html.ff-strict-host video:not([data-ff-state="safe"]):not([data-ff-state="blocked"]) {
+html.ne-strict-host img:not([data-ne-state="safe"]):not([data-ne-state="skip"]):not([data-ne-state="blocked"]),
+html.ne-strict-host video:not([data-ne-state="safe"]):not([data-ne-state="blocked"]) {
   filter: blur(32px) brightness(0.45) !important;
   transition: filter 0.12s ease-out !important;
 }
 
-[data-ff-state="blocked"] {
+[data-ne-state="blocked"] {
   filter: none !important;
   background: #111318 !important;
   object-fit: contain !important;
   pointer-events: none !important;
 }
 
-.ff-blocked-box {
+.ne-blocked-box {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;

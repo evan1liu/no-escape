@@ -125,8 +125,8 @@ fn verify_mdm_signature(ca_cert: Option<&Path>, headers: &HeaderMap, body: &[u8]
 
     let tmp_dir = std::env::temp_dir();
     let id = Uuid::new_v4();
-    let sig_file = tmp_dir.join(format!("ff-sig-{}.der", id));
-    let data_file = tmp_dir.join(format!("ff-data-{}.bin", id));
+    let sig_file = tmp_dir.join(format!("ne-sig-{}.der", id));
+    let data_file = tmp_dir.join(format!("ne-data-{}.bin", id));
     std::fs::write(&sig_file, &sig_der)?;
     std::fs::write(&data_file, body)?;
 

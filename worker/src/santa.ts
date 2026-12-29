@@ -70,7 +70,7 @@ export async function handleSanta(
       policy: 'BLOCKLIST',
       rule_type: r.rule_type.toUpperCase(),
       custom_msg:
-        r.custom_msg || 'Blocked by Focus Fortress until your focus session ends.',
+        r.custom_msg || 'Blocked by No Escape until your focus session ends.',
     }));
 
     // Santa's CLEAN sync skips wiping old BLOCKLIST rules if the returned array is empty;

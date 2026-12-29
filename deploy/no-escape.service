@@ -1,0 +1,27 @@
+[Unit]
+Description=No Escape ($0 Self-Hosted Apple MDM + Scheduled DoH DNS + Santa Sync)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=noescape
+Group=noescape
+WorkingDirectory=/opt/no-escape
+EnvironmentFile=/opt/no-escape/no-escape.env
+ExecStart=/opt/no-escape/no-escape serve \
+  --config /opt/no-escape/config/policy.toml \
+  --db /opt/no-escape/data/no-escape.db \
+  --bind 127.0.0.1:8443 \
+  --apns-cert /opt/no-escape/pki/apns.pem \
+  --apns-key /opt/no-escape/pki/apns.key \
+  --mdm-ca-cert /opt/no-escape/pki/ca.crt
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/no-escape/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

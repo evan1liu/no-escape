@@ -881,10 +881,10 @@ mod tests {
         assert!(st.all_websites_blocked);
         assert!(st.should_block_domain("github.com"));
         assert!(st.should_block_domain("google.com"));
-        // CRITICAL: Apple APNs & Focus Fortress server MUST stay allowed so 7 AM unlock arrives!
+        // CRITICAL: Apple APNs & No Escape server MUST stay allowed so 7 AM unlock arrives!
         assert!(!st.should_block_domain("courier.push.apple.com"));
         assert!(!st.should_block_domain("time.apple.com"));
-        assert!(!st.should_block_domain("focus.example.com"));
+        assert!(!st.should_block_domain("no-escape.example.com"));
         // Desktop apps (Santa rules) active during Better Sleep
         assert!(!st.blocked_santa_rules.is_empty());
     }

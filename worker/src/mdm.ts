@@ -54,6 +54,23 @@ export async function wakeDevice(
   }
 }
 
+async function enqueueLegacyProfileRemoval(
+  env: Env,
+  udid: string,
+  currentProfileId: string,
+): Promise<void> {
+  const legacyId = profiles.getLegacyProfileId(currentProfileId);
+  if (!legacyId) return;
+  const legacyUuid = uuidUpper();
+  await db.queueMdmCommand(
+    env.DB,
+    udid,
+    legacyUuid,
+    `RemoveProfile:Legacy:${legacyId}`,
+    profiles.buildRemoveProfileCommand(legacyUuid, legacyId),
+  );
+}
+
 async function enqueueInitialEnrollmentCommands(
   env: Env,
   settings: AppSettings,
@@ -146,6 +163,17 @@ async function enqueueInitialEnrollmentCommands(
 }
 
 export async function handleMdmCheckin(request: Request, env: Env, host: string): Promise<Response> {
+  if (!env.MDM_CA_CERT?.trim()) {
+    return Response.json(
+      {
+        error:
+          'Apple MDM is not configured yet (missing MDM_CA_CERT). Run ./scripts/setup.sh --add-mdm to enable Apple MDM.',
+        code: 'APPLE_MDM_NOT_CONFIGURED',
+        next_step: './scripts/setup.sh --add-mdm',
+      },
+      { status: 400 },
+    );
+  }
   const raw = new Uint8Array(await request.arrayBuffer());
   try {
     await verifyMdmSignature(env.MDM_CA_CERT, request.headers, raw);
@@ -212,6 +240,17 @@ export async function handleMdmCheckin(request: Request, env: Env, host: string)
 }
 
 export async function handleMdmConnect(request: Request, env: Env): Promise<Response> {
+  if (!env.MDM_CA_CERT?.trim()) {
+    return Response.json(
+      {
+        error:
+          'Apple MDM is not configured yet (missing MDM_CA_CERT). Run ./scripts/setup.sh --add-mdm to enable Apple MDM.',
+        code: 'APPLE_MDM_NOT_CONFIGURED',
+        next_step: './scripts/setup.sh --add-mdm',
+      },
+      { status: 400 },
+    );
+  }
   const raw = new Uint8Array(await request.arrayBuffer());
   try {
     await verifyMdmSignature(env.MDM_CA_CERT, request.headers, raw);
@@ -263,6 +302,36 @@ export async function handleMdmConnect(request: Request, env: Env): Promise<Resp
       apps.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
       await db.updateDeviceInstalledApps(env.DB, udid, JSON.stringify(apps));
     }
+
+    if (Array.isArray(dict.ProfileList)) {
+      const legacyToRemove = new Set<string>();
+      for (const item of dict.ProfileList) {
+        const pd = asDict(item);
+        if (!pd) continue;
+        const identifier = typeof pd.PayloadIdentifier === 'string' ? pd.PayloadIdentifier.trim() : '';
+        if (identifier && profiles.isLegacyManagedProfileId(identifier)) {
+          legacyToRemove.add(identifier);
+        }
+      }
+      for (const legacyId of legacyToRemove) {
+        const legacyUuid = uuidUpper();
+        await db.queueMdmCommand(
+          env.DB,
+          udid,
+          legacyUuid,
+          `RemoveProfile:Legacy:${legacyId}`,
+          profiles.buildRemoveProfileCommand(legacyUuid, legacyId),
+        );
+      }
+      if (legacyToRemove.size > 0) {
+        await db.recordEvent(
+          env.DB,
+          'mdm_legacy_cleanup',
+          udid,
+          `Queued RemoveProfile for legacy profiles: ${Array.from(legacyToRemove).join(', ')}`,
+        );
+      }
+    }
   }
 
   if (status === 'NotNow') {
@@ -299,9 +368,10 @@ export async function reconcileAllDevices(
     const targetBaseHash = await profiles.baseProfileHash(settings, host, dev.platform);
     const targetHash = dev.platform === 'macOS' ? eff.overall_policy_hash : eff.ios_policy_hash;
     const baseChanged = dev.last_base_hash !== targetBaseHash;
+    const shieldSyncNeeded = force || baseChanged;
     const hashChanged = force || dev.last_policy_hash !== targetHash;
 
-    if (baseChanged) {
+    if (shieldSyncNeeded) {
       if (dev.platform === 'macOS') {
         const cmdUuid = uuidUpper();
         if (settings.adult_shield_enabled && settings.adult_safari_filter) {
@@ -322,6 +392,7 @@ export async function reconcileAllDevices(
             profiles.buildRemoveProfileCommand(cmdUuid, profiles.MACOS_SAFARI_PROFILE_ID),
           );
         }
+        await enqueueLegacyProfileRemoval(env, dev.udid, profiles.MACOS_SAFARI_PROFILE_ID);
       } else {
         const cmdUuid = uuidUpper();
         if (settings.adult_shield_enabled) {
@@ -342,27 +413,32 @@ export async function reconcileAllDevices(
             profiles.buildRemoveProfileCommand(cmdUuid, profiles.IOS_ADULT_PROFILE_ID),
           );
         }
-        const vpnUuid = uuidUpper();
-        if (settings.hive_loopback_vpn_enabled) {
-          await db.queueMdmCommand(
-            env.DB,
-            dev.udid,
-            vpnUuid,
-            'InstallProfile:iOSHiveVpn',
-            profiles.buildInstallProfileCommand(vpnUuid, profiles.buildIosHiveLoopbackVpnProfile()),
-          );
-        } else {
-          await db.queueMdmCommand(
-            env.DB,
-            dev.udid,
-            vpnUuid,
-            'RemoveProfile:iOSHiveVpn',
-            profiles.buildRemoveProfileCommand(vpnUuid, profiles.IOS_HIVE_VPN_PROFILE_ID),
-          );
+        await enqueueLegacyProfileRemoval(env, dev.udid, profiles.IOS_ADULT_PROFILE_ID);
+        if (baseChanged) {
+          const vpnUuid = uuidUpper();
+          if (settings.hive_loopback_vpn_enabled) {
+            await db.queueMdmCommand(
+              env.DB,
+              dev.udid,
+              vpnUuid,
+              'InstallProfile:iOSHiveVpn',
+              profiles.buildInstallProfileCommand(vpnUuid, profiles.buildIosHiveLoopbackVpnProfile()),
+            );
+          } else {
+            await db.queueMdmCommand(
+              env.DB,
+              dev.udid,
+              vpnUuid,
+              'RemoveProfile:iOSHiveVpn',
+              profiles.buildRemoveProfileCommand(vpnUuid, profiles.IOS_HIVE_VPN_PROFILE_ID),
+            );
+          }
         }
       }
-      await db.updateDeviceHashes(env.DB, dev.udid, undefined, targetBaseHash);
-      await db.recordEvent(env.DB, 'mdm_reconcile', dev.udid, `Queued base shield update (${targetBaseHash})`);
+      if (baseChanged) {
+        await db.updateDeviceHashes(env.DB, dev.udid, undefined, targetBaseHash);
+        await db.recordEvent(env.DB, 'mdm_reconcile', dev.udid, `Queued base shield update (${targetBaseHash})`);
+      }
     }
 
     if (hashChanged) {
@@ -386,6 +462,7 @@ export async function reconcileAllDevices(
             profiles.buildInstallProfileCommand(cmdUuid, xml),
           );
         }
+        await enqueueLegacyProfileRemoval(env, dev.udid, profiles.MACOS_BROWSER_PROFILE_ID);
       } else if (eff.blocked_ios_bundle_ids.length === 0) {
         await db.queueMdmCommand(
           env.DB,
@@ -394,6 +471,7 @@ export async function reconcileAllDevices(
           'RemoveProfile:iOSApps',
           profiles.buildRemoveProfileCommand(cmdUuid, profiles.IOS_APPS_PROFILE_ID),
         );
+        await enqueueLegacyProfileRemoval(env, dev.udid, profiles.IOS_APPS_PROFILE_ID);
       } else {
         const xml = profiles.buildIosAppBlockProfile(eff.blocked_ios_bundle_ids);
         await db.queueMdmCommand(
@@ -403,6 +481,7 @@ export async function reconcileAllDevices(
           'InstallProfile:iOSApps',
           profiles.buildInstallProfileCommand(cmdUuid, xml),
         );
+        await enqueueLegacyProfileRemoval(env, dev.udid, profiles.IOS_APPS_PROFILE_ID);
       }
       await db.updateDeviceHashes(env.DB, dev.udid, targetHash, undefined);
       await db.recordEvent(env.DB, 'mdm_reconcile', dev.udid, `Queued policy update (${targetHash})`);

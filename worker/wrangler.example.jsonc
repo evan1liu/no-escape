@@ -1,9 +1,9 @@
 // Copy to wrangler.jsonc (gitignored) and fill in your own Cloudflare resource IDs.
-// Run `npx wrangler d1 create focus-fortress`, `npx wrangler r2 bucket create focus-fortress-assets`,
-// and `npx wrangler mtls-certificate upload --cert apns.pem --key apns.key --name focus-fortress-apns`.
+// Run `npx wrangler d1 create no-escape`, `npx wrangler r2 bucket create no-escape-assets`,
+// and `npx wrangler mtls-certificate upload --cert apns.pem --key apns.key --name no-escape-apns`.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "focus-fortress",
+  "name": "no-escape",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -13,14 +13,14 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "focus-fortress",
+      "database_name": "no-escape",
       "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
     }
   ],
   "r2_buckets": [
     {
       "binding": "ASSETS",
-      "bucket_name": "focus-fortress-assets"
+      "bucket_name": "no-escape-assets"
     }
   ],
   "mtls_certificates": [

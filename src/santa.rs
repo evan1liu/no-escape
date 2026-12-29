@@ -175,7 +175,7 @@ pub async fn santa_ruledownload(
             policy: "BLOCKLIST".to_string(),
             rule_type: r.rule_type.to_ascii_uppercase(),
             custom_msg: if r.custom_msg.is_empty() {
-                "Blocked by Focus Fortress until your dedicated free window.".to_string()
+                "Blocked by No Escape until your dedicated free window.".to_string()
             } else {
                 r.custom_msg.clone()
             },

@@ -1,22 +1,23 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-  $0 Native Windows Focus Fortress Lockdown (Zero Cold Turkey needed).
+  $0 Native Windows No Escape Lockdown (Zero Cold Turkey needed).
   Configures Chrome, Edge, and Brave Group Policy URLBlocklist, SafeSearch, No Incognito,
-  force-installs the local on-device ML NSFW Vision Shield extension, disables browser DoH bypasses,
-  and blocks raw DNS ports 53/853 so all traffic routes through Focus Fortress DoH.
+  force-installs the local on-device ML Vision Shield extension, disables browser DoH bypasses,
+  and blocks raw DNS ports 53/853 so all traffic routes through No Escape DoH.
 .EXAMPLE
-  .\windows-lockdown.ps1 -FocusHost "focus.yourdomain.com" -ExtensionId "<32-char-crx-id>"
+  .\windows-lockdown.ps1 -ServerHost "no-escape.yourdomain.com" -ExtensionId "<32-char-crx-id>"
 #>
 param(
   [Parameter(Mandatory=$true)]
-  [string]$FocusHost,
+  [Alias("FocusHost")]
+  [string]$ServerHost,
   [string]$ExtensionId = ""
 )
 
 $ErrorActionPreference = "Stop"
-$DohUrl = "https://$FocusHost/dns-query/windows"
-$UpdateUrl = "https://$FocusHost/ext/updates.xml"
+$DohUrl = "https://$ServerHost/dns-query/windows"
+$UpdateUrl = "https://$ServerHost/ext/updates.xml"
 
 $PermanentUrls = @(
   "youtube.com/shorts*",
@@ -76,17 +77,17 @@ New-Item -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Force | O
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
-# Block direct outbound raw DNS (port 53) and DNS-over-TLS (port 853) so apps cannot dodge Focus Fortress DoH
+# Block direct outbound raw DNS (port 53) and DNS-over-TLS (port 853) so apps cannot dodge No Escape DoH
 foreach ($Rule in @(
-  @{ Name = "FocusFortress-Block-UDP-53"; Proto = "UDP"; Port = 53 },
-  @{ Name = "FocusFortress-Block-TCP-53"; Proto = "TCP"; Port = 53 },
-  @{ Name = "FocusFortress-Block-TCP-853"; Proto = "TCP"; Port = 853 }
+  @{ Name = "NoEscape-Block-UDP-53"; Proto = "UDP"; Port = 53 },
+  @{ Name = "NoEscape-Block-TCP-53"; Proto = "TCP"; Port = 53 },
+  @{ Name = "NoEscape-Block-TCP-853"; Proto = "TCP"; Port = 853 }
 )) {
   Remove-NetFirewallRule -DisplayName $Rule.Name -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName $Rule.Name -Direction Outbound -Action Block -Protocol $Rule.Proto -RemotePort $Rule.Port | Out-Null
 }
 
-Write-Host "Applied Focus Fortress Chrome/Edge/Brave/Firefox policies (Local ML NSFW Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
+Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies (No Escape Vision Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
 Write-Host ""
 Write-Host "Next steps to finish Windows lockdown for $0:"
 Write-Host "  1. Point Windows Encrypted DNS (Settings -> Network -> DNS -> Manual -> HTTPS) to: $DohUrl"

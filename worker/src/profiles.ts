@@ -2,14 +2,41 @@ import { sha256Hex } from './crypto.ts';
 import { buildPlistXml, type PlistValue } from './plist.ts';
 import type { AppSettings, EffectiveState } from './types.ts';
 
-export const IOS_BASE_PROFILE_ID = 'dev.focusfortress.ios.base';
-export const IOS_ADULT_PROFILE_ID = 'dev.focusfortress.ios.adult';
-export const IOS_APPS_PROFILE_ID = 'dev.focusfortress.ios.apps';
-export const IOS_HIVE_VPN_PROFILE_ID = 'dev.focusfortress.ios.hive-loopback';
-export const MACOS_BASE_PROFILE_ID = 'dev.focusfortress.macos.base';
-export const MACOS_BROWSER_PROFILE_ID = 'dev.focusfortress.macos.browsers';
-export const MACOS_SAFARI_PROFILE_ID = 'dev.focusfortress.macos.safari';
-export const MDM_ENROLL_PROFILE_ID = 'dev.focusfortress.mdm.enroll';
+export const IOS_BASE_PROFILE_ID = 'dev.noescape.ios.base';
+export const IOS_ADULT_PROFILE_ID = 'dev.noescape.ios.adult';
+export const IOS_APPS_PROFILE_ID = 'dev.noescape.ios.apps';
+export const IOS_HIVE_VPN_PROFILE_ID = 'dev.noescape.ios.hive-loopback';
+export const MACOS_BASE_PROFILE_ID = 'dev.noescape.macos.base';
+export const MACOS_BROWSER_PROFILE_ID = 'dev.noescape.macos.browsers';
+export const MACOS_SAFARI_PROFILE_ID = 'dev.noescape.macos.safari';
+export const MDM_ENROLL_PROFILE_ID = 'dev.noescape.mdm.enroll';
+
+/**
+ * Legacy updatable session/filter profile identifiers only — NEVER base or enrollment profiles.
+ * Used during MDM sync/removal so already-enrolled devices upgrading to No Escape never keep
+ * orphaned session or content-filter profiles.
+ */
+export const LEGACY_MANAGED_PROFILE_IDS = [
+  'dev.focusfortress.ios.apps',
+  'dev.focusfortress.ios.adult',
+  'dev.focusfortress.macos.browsers',
+  'dev.focusfortress.macos.safari',
+] as const;
+
+const LEGACY_PROFILE_ID_MAP: Record<string, (typeof LEGACY_MANAGED_PROFILE_IDS)[number]> = {
+  [IOS_APPS_PROFILE_ID]: LEGACY_MANAGED_PROFILE_IDS[0],
+  [IOS_ADULT_PROFILE_ID]: LEGACY_MANAGED_PROFILE_IDS[1],
+  [MACOS_BROWSER_PROFILE_ID]: LEGACY_MANAGED_PROFILE_IDS[2],
+  [MACOS_SAFARI_PROFILE_ID]: LEGACY_MANAGED_PROFILE_IDS[3],
+};
+
+export function getLegacyProfileId(profileId: string): string | null {
+  return LEGACY_PROFILE_ID_MAP[profileId] ?? null;
+}
+
+export function isLegacyManagedProfileId(profileId: string): boolean {
+  return (LEGACY_MANAGED_PROFILE_IDS as readonly string[]).includes(profileId);
+}
 
 function uuidUpper(): string {
   return crypto.randomUUID().toUpperCase();
@@ -29,7 +56,7 @@ function baseProfile(
     PayloadUUID: uuidUpper(),
     PayloadDisplayName: displayName,
     PayloadDescription: desc,
-    PayloadOrganization: 'Focus Fortress',
+    PayloadOrganization: 'No Escape',
     PayloadRemovalDisallowed: nonRemovable,
   };
   if (scope) d.PayloadScope = scope;
@@ -42,7 +69,7 @@ function dnsSettingsPayload(dohUrl: string, identifier: string): Record<string, 
     PayloadVersion: 1,
     PayloadIdentifier: identifier,
     PayloadUUID: uuidUpper(),
-    PayloadDisplayName: 'Focus Fortress Encrypted DNS',
+    PayloadDisplayName: 'No Escape Encrypted DNS',
     ProhibitDisablement: true,
     DNSSettings: {
       DNSProtocol: 'HTTPS',
@@ -81,7 +108,7 @@ export function buildIosBaseProfile(settings: AppSettings, host: string, deviceT
   const dohUrl = resolveDohUrl(settings, host, deviceTag);
   const root = baseProfile(
     IOS_BASE_PROFILE_ID,
-    'Focus Fortress — iOS Base Lockdown',
+    'No Escape — iOS Base Lockdown',
     'Supervised encrypted DoH DNS + anti-bypass OS restrictions.',
     true,
   );
@@ -92,7 +119,7 @@ export function buildIosBaseProfile(settings: AppSettings, host: string, deviceT
       PayloadVersion: 1,
       PayloadIdentifier: `${IOS_BASE_PROFILE_ID}.restrictions`,
       PayloadUUID: uuidUpper(),
-      PayloadDisplayName: 'Focus Fortress Anti-Bypass Restrictions',
+      PayloadDisplayName: 'No Escape Anti-Bypass Restrictions',
       allowVPNCreation: false,
       forceAutomaticDateAndTime: true,
       allowEraseContentAndSettings: false,
@@ -112,7 +139,7 @@ export function buildIosBaseProfile(settings: AppSettings, host: string, deviceT
 export function buildIosHiveLoopbackVpnProfile(): string {
   const root = baseProfile(
     IOS_HIVE_VPN_PROFILE_ID,
-    'Focus Fortress — Hive Local Loopback',
+    'No Escape — Hive Local Loopback',
     'MDM-whitelisted 10.7.0.1 device-local loopback for Hive Phone control (zero internet routing).',
     true,
   );
@@ -150,7 +177,7 @@ export function buildIosAdultFilterProfile(settings: AppSettings): string {
       PayloadVersion: 1,
       PayloadIdentifier: `${IOS_ADULT_PROFILE_ID}.restrictions`,
       PayloadUUID: uuidUpper(),
-      PayloadDisplayName: 'Focus Fortress Explicit Content Restrictions',
+      PayloadDisplayName: 'No Escape Explicit Content Restrictions',
       allowExplicitContent: false,
       allowBookstoreErotica: false,
     },
@@ -161,14 +188,14 @@ export function buildIosAdultFilterProfile(settings: AppSettings): string {
       PayloadVersion: 1,
       PayloadIdentifier: `${IOS_ADULT_PROFILE_ID}.webfilter`,
       PayloadUUID: uuidUpper(),
-      PayloadDisplayName: 'Focus Fortress Adult Content Filter',
+      PayloadDisplayName: 'No Escape Adult Content Filter',
       FilterType: 'BuiltIn',
       AutoFilterEnabled: true,
     });
   }
   const root = baseProfile(
     IOS_ADULT_PROFILE_ID,
-    'Focus Fortress — Adult Content Shield',
+    'No Escape — Adult Content Shield',
     'Apple Built-In Adult Web Filter + explicit content restrictions.',
     true,
   );
@@ -179,8 +206,8 @@ export function buildIosAdultFilterProfile(settings: AppSettings): string {
 export function buildIosAppBlockProfile(bundleIds: string[]): string {
   const root = baseProfile(
     IOS_APPS_PROFILE_ID,
-    'Focus Fortress — Scheduled iOS App Restrictions',
-    'Dynamically updated by Focus Fortress MDM schedule engine.',
+    'No Escape — Scheduled iOS App Restrictions',
+    'Dynamically updated by No Escape MDM schedule engine.',
     true,
   );
   root.PayloadContent = [
@@ -189,7 +216,7 @@ export function buildIosAppBlockProfile(bundleIds: string[]): string {
       PayloadVersion: 1,
       PayloadIdentifier: `${IOS_APPS_PROFILE_ID}.bundleids`,
       PayloadUUID: uuidUpper(),
-      PayloadDisplayName: 'Focus Fortress Scheduled App Block',
+      PayloadDisplayName: 'No Escape Scheduled App Block',
       blockedAppBundleIDs: bundleIds,
     },
   ];
@@ -224,7 +251,7 @@ export function buildMacosBaseProfile(settings: AppSettings, host: string): stri
           {
             Allowed: true,
             CodeRequirement: `identifier "${settings.santa_extension_bundle_id}" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = ${settings.santa_team_id}`,
-            Comment: 'Allow Focus Fortress Santa daemon Full Disk Access',
+            Comment: 'Allow No Escape Santa daemon Full Disk Access',
             Identifier: settings.santa_extension_bundle_id,
             IdentifierType: 'bundleID',
           },
@@ -245,7 +272,7 @@ export function buildMacosBaseProfile(settings: AppSettings, host: string): stri
       PayloadVersion: 1,
       PayloadIdentifier: `${MACOS_BASE_PROFILE_ID}.santa`,
       PayloadUUID: uuidUpper(),
-      PayloadDisplayName: 'Focus Fortress Santa Configuration',
+      PayloadDisplayName: 'No Escape Santa Configuration',
       SyncBaseURL: santaUrl,
       SyncEnableProtoTransfer: false,
       SyncClientContentEncoding: 'none',
@@ -283,7 +310,7 @@ export function buildMacosBaseProfile(settings: AppSettings, host: string): stri
 
   const root = baseProfile(
     MACOS_BASE_PROFILE_ID,
-    'Focus Fortress — macOS SIP-Locked Base',
+    'No Escape — macOS SIP-Locked Base',
     'SIP-protected DoH DNS + Non-Removable North Pole Security Santa + Browser Policy.',
     true,
     'System',
@@ -334,7 +361,7 @@ export function buildMacosBrowserProfile(
 
   const root = baseProfile(
     MACOS_BROWSER_PROFILE_ID,
-    'Focus Fortress — macOS Browser & ML NSFW Shield',
+    'No Escape — macOS Browser & ML NSFW Shield',
     'Dynamically updated browser URLBlocklist + SafeSearch + local ML NSFW Shield.',
     true,
     'System',
@@ -349,7 +376,7 @@ export function buildMacosSafariFilterProfile(settings: AppSettings): string {
     PayloadVersion: 1,
     PayloadIdentifier: `${MACOS_SAFARI_PROFILE_ID}.contentfilter`,
     PayloadUUID: uuidUpper(),
-    PayloadDisplayName: 'Focus Fortress Safari Adult Filter',
+    PayloadDisplayName: 'No Escape Safari Adult Filter',
     restrictWeb: true,
     useContentFilter: true,
     whiteListEnabled: false,
@@ -360,7 +387,7 @@ export function buildMacosSafariFilterProfile(settings: AppSettings): string {
   }
   const root = baseProfile(
     MACOS_SAFARI_PROFILE_ID,
-    'Focus Fortress — macOS Safari Adult Shield',
+    'No Escape — macOS Safari Adult Shield',
     'Apple built-in macOS adult web filter + denies unfiltered social feeds in Safari.',
     true,
     'System',
@@ -384,7 +411,7 @@ export function buildMdmEnrollmentProfile(
     PayloadVersion: 1,
     PayloadIdentifier: `${MDM_ENROLL_PROFILE_ID}.mdm`,
     PayloadUUID: uuidUpper(),
-    PayloadDisplayName: 'Focus Fortress MDM',
+    PayloadDisplayName: 'No Escape MDM',
     ServerURL: `https://${host}/mdm/connect`,
     CheckInURL: `https://${host}/mdm/checkin`,
     Topic: apnsTopic,
@@ -399,8 +426,8 @@ export function buildMdmEnrollmentProfile(
 
   const root = baseProfile(
     MDM_ENROLL_PROFILE_ID,
-    `Focus Fortress MDM Enrollment (${deviceLabel})`,
-    'Enrolls this device into your personal $0 Cloudflare Focus Fortress MDM server.',
+    `No Escape MDM Enrollment (${deviceLabel})`,
+    'Enrolls this device into your personal $0 Cloudflare No Escape MDM server.',
     false,
     isMac ? 'System' : undefined,
   );
@@ -410,7 +437,7 @@ export function buildMdmEnrollmentProfile(
       PayloadVersion: 1,
       PayloadIdentifier: `${MDM_ENROLL_PROFILE_ID}.identity.${deviceLabel}`,
       PayloadUUID: certUuid,
-      PayloadDisplayName: `Focus Fortress Identity (${deviceLabel})`,
+      PayloadDisplayName: `No Escape Identity (${deviceLabel})`,
       PayloadCertificateFileName: `${deviceLabel}.p12`,
       Password: p12Password,
       PayloadContent: p12Bytes,
@@ -490,6 +517,16 @@ export function buildInstalledAppsCommand(commandUuid: string): string {
   });
 }
 
+export function buildProfileListCommand(commandUuid: string): string {
+  return buildPlistXml({
+    CommandUUID: commandUuid,
+    Command: {
+      RequestType: 'ProfileList',
+      ManagedOnly: true,
+    },
+  });
+}
+
 export function buildDeviceInfoCommand(commandUuid: string): string {
   return buildPlistXml({
     CommandUUID: commandUuid,
@@ -549,15 +586,15 @@ New-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DNSOverHttp
 New-ItemProperty -Path "HKLM:\\SOFTWARE\\Policies\\Mozilla\\Firefox\\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
 foreach ($Rule in @(
-  @{ Name = "FocusFortress-Block-UDP-53"; Proto = "UDP"; Port = 53 },
-  @{ Name = "FocusFortress-Block-TCP-53"; Proto = "TCP"; Port = 53 },
-  @{ Name = "FocusFortress-Block-TCP-853"; Proto = "TCP"; Port = 853 }
+  @{ Name = "NoEscape-Block-UDP-53"; Proto = "UDP"; Port = 53 },
+  @{ Name = "NoEscape-Block-TCP-53"; Proto = "TCP"; Port = 53 },
+  @{ Name = "NoEscape-Block-TCP-853"; Proto = "TCP"; Port = 853 }
 )) {
   Remove-NetFirewallRule -DisplayName $Rule.Name -ErrorAction SilentlyContinue
   New-NetFirewallRule -DisplayName $Rule.Name -Direction Outbound -Action Block -Protocol $Rule.Proto -RemotePort $Rule.Port | Out-Null
 }
 
-Write-Host "Applied Focus Fortress browser policies and DNS firewall rules."
+Write-Host "Applied No Escape browser policies and DNS firewall rules."
 Write-Host "Point Windows Encrypted DNS (DoH) to: $DohUrl"
 `;
 }

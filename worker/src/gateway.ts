@@ -22,8 +22,8 @@ export async function syncCloudflareGateway(env: Env, eff: EffectiveState): Prom
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        name: 'focus-fortress-active',
-        description: 'Managed automatically by Focus Fortress Cloudflare Worker',
+        name: 'no-escape-active',
+        description: 'Managed automatically by No Escape Cloudflare Worker',
         items,
       }),
     },

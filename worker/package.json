@@ -1,13 +1,21 @@
 {
-  "name": "focus-fortress-worker",
+  "name": "no-escape-worker",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "setup": "bash ../scripts/setup.sh",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types tests/run.ts"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_TOKEN": {
+        "description": "Strong random token (for example, `openssl rand -hex 32`) required to authenticate dashboard changes."
+      }
+    }
   },
   "dependencies": {
     "node-forge": "^1.3.1"

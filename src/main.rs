@@ -39,9 +39,9 @@ pub struct AppState {
 
 #[derive(Parser)]
 #[command(
-    name = "focus-fortress",
+    name = "no-escape",
     version,
-    about = "$0 Pure Self-Hosted Focus Fortress: Apple MDM + Scheduled DoH DNS + Santa Sync + Tighten-Only Engine"
+    about = "$0 Pure Self-Hosted No Escape: Apple MDM + Scheduled DoH DNS + Santa Sync + Tighten-Only Engine"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -50,15 +50,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Run the unified Focus Fortress server (DoH + Apple MDM + Santa Sync + Dashboard)
+    /// Run the unified No Escape server (DoH + Apple MDM + Santa Sync + Dashboard)
     Serve {
         #[arg(long, default_value = "config/policy.toml")]
         config: PathBuf,
-        #[arg(long, default_value = "data/fortress.db")]
+        #[arg(long, default_value = "data/no-escape.db")]
         db: PathBuf,
         #[arg(long, default_value = "127.0.0.1:8443")]
         bind: String,
-        #[arg(long, env = "FORTRESS_ADMIN_TOKEN")]
+        #[arg(long, env = "NO_ESCAPE_ADMIN_TOKEN")]
         admin_token: Option<String>,
         #[arg(long)]
         apns_cert: Option<PathBuf>,
@@ -79,7 +79,7 @@ enum Cmd {
     GenerateProfiles {
         #[arg(long, default_value = "config/policy.toml")]
         config: PathBuf,
-        /// Public HTTPS hostname (e.g. focus.yourdomain.com)
+        /// Public HTTPS hostname (e.g. no-escape.yourdomain.com)
         #[arg(long)]
         host: String,
         #[arg(long, default_value = "generated-profiles")]
@@ -91,7 +91,7 @@ enum Cmd {
         #[arg(long, default_value = "pki")]
         pki_dir: PathBuf,
         /// Password embedded inside the generated PKCS#12 enrollment payloads
-        #[arg(long, default_value = "focus-fortress-enroll")]
+        #[arg(long, default_value = "no-escape-enroll")]
         p12_password: String,
     },
     /// Extract the com.apple.mgmt.* APNs topic from your Apple Push Certificate PEM
@@ -106,7 +106,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "focus_fortress=info".into()),
+                .unwrap_or_else(|_| "no_escape=info".into()),
         )
         .init();
 
@@ -152,7 +152,7 @@ async fn main() -> Result<()> {
             let token = admin_token.or_else(|| {
                 let generated = Uuid::new_v4().to_string();
                 warn!(
-                    "No FORTRESS_ADMIN_TOKEN set — generated ephemeral session token: {}",
+                    "No NO_ESCAPE_ADMIN_TOKEN set — generated ephemeral session token: {}",
                     generated
                 );
                 Some(generated)
@@ -182,7 +182,7 @@ async fn main() -> Result<()> {
 
             let app = build_router(state);
             let addr: SocketAddr = bind.parse().context("invalid --bind address")?;
-            info!("Focus Fortress listening on http://{}", addr);
+            info!("No Escape listening on http://{}", addr);
             info!("  Dashboard : http://{}/", addr);
             info!("  DoH DNS   : http://{}/dns-query[/<device>]", addr);
             info!("  Apple MDM : PUT http://{}/mdm/checkin & /mdm/connect", addr);
@@ -235,24 +235,24 @@ async fn main() -> Result<()> {
             std::fs::create_dir_all(&out)?;
 
             let iphone_base = profiles::build_ios_base_profile(&host, "iphone")?;
-            std::fs::write(out.join("01-iphone-supervised-base.mobileconfig"), iphone_base)?;
+            std::fs::write(out.join("no-escape-01-iphone-supervised-base.mobileconfig"), iphone_base)?;
 
             let ipad_base = profiles::build_ios_base_profile(&host, "ipad")?;
-            std::fs::write(out.join("01-ipad-supervised-base.mobileconfig"), ipad_base)?;
+            std::fs::write(out.join("no-escape-01-ipad-supervised-base.mobileconfig"), ipad_base)?;
 
             if policy.adult_block.enabled {
                 let ios_adult = profiles::build_ios_adult_filter_profile(&policy)?;
-                std::fs::write(out.join("03-ios-adult-shield.mobileconfig"), ios_adult)?;
+                std::fs::write(out.join("no-escape-03-ios-adult-shield.mobileconfig"), ios_adult)?;
             }
 
             let ios_apps = profiles::build_ios_app_block_profile(&eff.blocked_ios_bundle_ids)?;
-            std::fs::write(out.join("02-ios-app-blocklist-current.mobileconfig"), ios_apps)?;
+            std::fs::write(out.join("no-escape-02-ios-app-blocklist-current.mobileconfig"), ios_apps)?;
 
             let mac_base = profiles::build_macos_base_profile(&policy, &host)?;
-            std::fs::write(out.join("01-macos-sip-locked-base.mobileconfig"), mac_base)?;
+            std::fs::write(out.join("no-escape-01-macos-sip-locked-base.mobileconfig"), mac_base)?;
 
             let mac_browsers = profiles::build_macos_browser_profile(&policy, &eff)?;
-            std::fs::write(out.join("02-macos-browsers-current.mobileconfig"), mac_browsers)?;
+            std::fs::write(out.join("no-escape-02-macos-browsers-current.mobileconfig"), mac_browsers)?;
 
             if let Some(topic) = apns_topic {
                 for dev in ["iphone", "ipad", "macos"] {
@@ -260,7 +260,7 @@ async fn main() -> Result<()> {
                     let enroll =
                         profiles::build_mdm_enrollment_profile(&host, &topic, &p12, &p12_password, dev)?;
                     std::fs::write(
-                        out.join(format!("00-mdm-enroll-{}.mobileconfig", dev)),
+                        out.join(format!("no-escape-00-mdm-enroll-{}.mobileconfig", dev)),
                         enroll,
                     )?;
                 }
@@ -294,7 +294,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/mdm/discover/{udid}", post(dashboard::api_mdm_discover_apps))
         // Self-hosted MDM-forced Chrome/Brave/Edge local ML NSFW Shield extension
         .route("/ext/updates.xml", get(dashboard::ext_updates_xml))
-        .route("/ext/focus-fortress-shield.crx", get(dashboard::ext_crx))
+        .route("/ext/no-escape-shield.crx", get(dashboard::ext_crx))
         // RFC 8484 Encrypted DNS-over-HTTPS
         .route("/dns-query", get(doh::doh_get_root).post(doh::doh_post_root))
         .route(

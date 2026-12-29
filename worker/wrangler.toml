@@ -1,0 +1,20 @@
+# Public default config for 1-click "Deploy to Cloudflare" (Quick Start: Encrypted DNS + Gateway + Santa + Windows).
+# Local installs created by `./scripts/setup.sh` write gitignored `wrangler.jsonc`, which Wrangler
+# automatically prefers over this file so personal resource IDs and APNs mTLS certs stay private.
+
+name = "no-escape"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "no-escape"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "no-escape-assets"

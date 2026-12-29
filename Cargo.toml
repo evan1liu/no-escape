@@ -1,8 +1,8 @@
 [package]
-name = "focus-fortress"
+name = "no-escape"
 version = "0.1.0"
 edition = "2024"
-description = "$0 Pure Self-Hosted Cross-Device Focus Fortress: Apple MDM, Scheduled Encrypted DoH DNS, North Pole Santa Sync, and Tighten-Only Time-Locked Policy Engine"
+description = "$0 Pure Self-Hosted Cross-Device No Escape: Apple MDM, Scheduled Encrypted DoH DNS, North Pole Santa Sync, and Tighten-Only Time-Locked Policy Engine"
 
 [dependencies]
 anyhow = "1"

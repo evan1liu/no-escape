@@ -1,4 +1,4 @@
-// Focus Fortress MV3 Service Worker
+// No Escape Vision Shield MV3 Service Worker
 // Routes image/video classification requests to the local offscreen TFJS WASM document
 // with a fast in-memory URL LRU cache and singleton offscreen creation lock.
 
@@ -82,15 +82,15 @@ async function classifyDataUrl(dataUrl) {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || msg.target === "offscreen") return;
-  if (msg.type === "FF_CLASSIFY_URL" && typeof msg.url === "string") {
+  if (msg.type === "NE_CLASSIFY_URL" && typeof msg.url === "string") {
     classifyUrl(msg.url).then(sendResponse);
     return true;
   }
-  if (msg.type === "FF_CLASSIFY_DATA_URL" && typeof msg.dataUrl === "string") {
+  if (msg.type === "NE_CLASSIFY_DATA_URL" && typeof msg.dataUrl === "string") {
     classifyDataUrl(msg.dataUrl).then(sendResponse);
     return true;
   }
-  if (msg.type === "FF_HEALTH") {
+  if (msg.type === "NE_HEALTH") {
     ensureOffscreen()
       .then(() => chrome.runtime.sendMessage({ target: "offscreen", type: "PING" }))
       .then(sendResponse)

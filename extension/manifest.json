@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Focus Fortress NSFW Shield",
+  "name": "No Escape Vision Shield",
   "version": "1.0.0",
-  "description": "100% local on-device neural NSFW image and video blocker enforced by Focus Fortress MDM.",
-  "update_url": "https://focus.example.com/ext/updates.xml",
+  "description": "100% local on-device neural NSFW image and video blocker enforced by No Escape MDM.",
+  "update_url": "https://no-escape.example.com/ext/updates.xml",
   "permissions": [
     "offscreen"
   ],
@@ -21,7 +21,7 @@
         "http://127.0.0.1/*",
         "https://localhost/*",
         "https://127.0.0.1/*",
-        "https://focus.example.com/*"
+        "https://no-escape.example.com/*"
       ],
       "css": ["shield.css"],
       "js": ["content.js"],
