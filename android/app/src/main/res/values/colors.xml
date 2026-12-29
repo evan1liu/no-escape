@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_canvas">#07090E</color>
+    <color name="bg_card">#0E121B</color>
+    <color name="bg_input">#090C12</color>
+    <color name="border_subtle">#1E2433</color>
+    <color name="text_primary">#F3F6FC</color>
+    <color name="text_secondary">#8C96AA</color>
+    <color name="text_muted">#5D667A</color>
+    <color name="badge_locked_bg">#2A1215</color>
+    <color name="badge_locked_text">#F87171</color>
+    <color name="badge_unlocked_bg">#11231B</color>
+    <color name="badge_unlocked_text">#4ADE80</color>
+    <color name="badge_neutral_bg">#161B26</color>
+    <color name="badge_neutral_text">#CBD5E1</color>
+    <color name="btn_primary_bg">#F3F6FC</color>
+    <color name="btn_primary_text">#07090E</color>
+</resources>

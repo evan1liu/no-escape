@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">No Escape</string>
+    <string name="app_subtitle">Android Device Owner</string>
+    <string name="device_admin_description">Enforces No Escape focus sessions, app hiding, Private DNS, and tamper protection.</string>
+    <string name="sync_now">Sync Now</string>
+    <string name="syncing">Syncing…</string>
+    <string name="connect_device">Connect Device</string>
+    <string name="server_url_hint">https://no-escape.yourdomain.com</string>
+    <string name="device_token_hint">64-character device token</string>
+</resources>
