@@ -319,7 +319,7 @@
 	<section id="compare" class="slide">
 		<div class="slide-shell stack-center">
 			<div class="section-head" data-reveal>
-				<h2 class="slide-title">Paid blockers vs. OS lockdown.</h2>
+				<h2 class="slide-title">Digital Focus Solutions</h2>
 				<p class="slide-sub">
 					Why regular focus apps fold the moment willpower dips.
 				</p>
