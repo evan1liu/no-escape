@@ -605,33 +605,91 @@
 		}
 		.callouts {
 			order: 3;
-			margin-top: 2px;
-			max-width: 340px;
+			margin-top: 0;
+			max-width: 354px;
 		}
 	}
 
 	@media (max-width: 640px) {
+		.settings-intro {
+			gap: 8px;
+		}
+		.segmented-pill {
+			padding: 3px;
+			margin-top: 0;
+		}
+		.seg-btn {
+			padding: 6px 14px;
+			font-size: 12.5px;
+		}
 		.iphone-shell {
-			width: 256px;
-			height: 520px;
-			padding: 9px;
-			border-radius: 44px;
+			width: 234px;
+			height: 422px;
+			padding: 8px;
+			border-radius: 40px;
 		}
 		.iphone-screen {
-			border-radius: 35px;
+			border-radius: 32px;
+		}
+		.status-bar {
+			padding: 10px 16px 6px;
+		}
+		.dynamic-island {
+			width: 70px;
+			height: 20px;
 		}
 		.ios-settings {
-			padding: 2px 12px 10px;
+			padding: 2px 10px 6px;
+		}
+		.ios-nav {
+			padding: 2px 0 8px;
+			gap: 4px;
+		}
+		.ios-section-hd {
+			font-size: 8.5px;
+			padding: 6px 10px 3px;
+		}
+		.ios-group {
+			margin-bottom: 8px;
+			border-radius: 9px;
 		}
 		.ios-row {
-			font-size: 11.5px;
-			min-height: 34px;
+			font-size: 11px;
+			min-height: 30px;
+			padding: 0 10px;
 		}
 		.ios-nav-title {
-			font-size: 10px;
+			font-size: 9.5px;
 		}
 		.ios-back {
-			font-size: 10.5px;
+			font-size: 10px;
+		}
+		.home-indicator {
+			width: 88px;
+			height: 3.5px;
+			margin: 0 auto 5px;
+		}
+		.callouts {
+			gap: 6px;
+		}
+		.callout-row {
+			padding: 7px 11px;
+			gap: 9px;
+			border-radius: 10px;
+		}
+		.callout-dot {
+			margin-top: 5px;
+			width: 5px;
+			height: 5px;
+		}
+		.callout-row strong {
+			font-size: 12.5px;
+			line-height: 1.25;
+		}
+		.callout-row span {
+			margin-top: 1px;
+			font-size: 11.5px;
+			line-height: 1.3;
 		}
 	}
 </style>

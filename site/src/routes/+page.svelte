@@ -205,20 +205,11 @@
 			class="slide-shell hero-inner"
 			style="transform: translate3d(0, {heroShiftPx}px, 0) scale({heroScale}); opacity: {heroOpacity};"
 		>
-			<div class="hero-mark">
-				<BrandMark size={48} />
-			</div>
-
-			<p class="hero-eyebrow">$0 · Open Source · Self-Hosted</p>
+			<p class="hero-eyebrow">$0 · Open Source</p>
 
 			<h1 class="hero-title">
-				<span>No Escape.</span>
-				<span class="hero-title-muted">Focus without off-switches.</span>
+				<span>Self-hosted.</span>{' '}<span class="hero-title-muted">Bulletproof.</span>
 			</h1>
-
-			<p class="hero-sub">
-				OS-level focus blocker on your own Cloudflare account for Mac, iPhone, iPad, and Windows.
-			</p>
 
 			<div class="hero-actions">
 				<a
@@ -315,7 +306,7 @@
 		</div>
 	</section>
 
-	<!-- Slide 6: Comparison — Paid Blockers vs. OS Lockdown -->
+	<!-- Slide 6: Comparison — Unified Aesthetic Non-Repeating Matrix -->
 	<section id="compare" class="slide">
 		<div class="slide-shell stack-center">
 			<div class="section-head" data-reveal>
@@ -325,41 +316,55 @@
 				</p>
 			</div>
 
-			<div class="compare-grid" data-reveal>
-				<!-- Consumer Blockers Side -->
-				<div class="compare-col consumer">
-					<div class="compare-col-head">
-						<span class="compare-side-name">Consumer blockers</span>
-						<span class="compare-tag warn">Paid · Easy to bypass</span>
+			<div
+				class="compare-matrix"
+				role="table"
+				aria-label="Comparison between consumer focus blockers and No Escape"
+				data-reveal
+			>
+				<div class="matrix-row matrix-head" role="row">
+					<div class="matrix-cell matrix-corner" role="columnheader" aria-hidden="true"></div>
+					<div class="matrix-cell matrix-col-head consumer" role="columnheader">
+						<span class="matrix-side-name consumer">Consumer blockers</span>
+						<span class="matrix-tag warn">Paid · Easy to bypass</span>
 					</div>
-					<ul class="compare-list">
-						{#each comparisons as row (row.surface)}
-							<li class="compare-item">
-								<span class="compare-surface">{row.surface}</span>
-								<span class="compare-val fail">{row.consumer}</span>
-							</li>
-						{/each}
-					</ul>
-				</div>
-
-				<!-- No Escape Side -->
-				<div class="compare-col ours">
-					<div class="compare-col-head">
-						<span class="compare-side-name">
-							<BrandMark size={20} />
+					<div class="matrix-cell matrix-col-head ours" role="columnheader">
+						<span class="matrix-side-name ours">
+							<BrandMark size={18} />
 							<span>No Escape</span>
 						</span>
-						<span class="compare-tag good">Free ($0) · Private · Bulletproof</span>
+						<span class="matrix-tag good">Free ($0) · Private · Bulletproof</span>
 					</div>
-					<ul class="compare-list">
-						{#each comparisons as row (row.surface)}
-							<li class="compare-item">
-								<span class="compare-surface">{row.surface}</span>
-								<span class="compare-val pass">{row.noEscape}</span>
-							</li>
-						{/each}
-					</ul>
 				</div>
+
+				{#each comparisons as row (row.surface)}
+					<div class="matrix-row matrix-body-row" role="row">
+						<div class="matrix-cell matrix-surface" role="rowheader">{row.surface}</div>
+						<div class="matrix-cell matrix-val fail" role="cell">
+							<span class="val-dash" aria-hidden="true"></span>
+							<span>{row.consumer}</span>
+						</div>
+						<div class="matrix-cell matrix-val pass ours" role="cell">
+							<svg
+								class="val-check"
+								width="14"
+								height="14"
+								viewBox="0 0 16 16"
+								fill="none"
+								aria-hidden="true"
+							>
+								<path
+									d="M3.2 8.4 6.4 11.6 12.8 4.6"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<span>{row.noEscape}</span>
+						</div>
+					</div>
+				{/each}
 			</div>
 		</div>
 	</section>
@@ -419,7 +424,7 @@
 		overflow: clip;
 		background: radial-gradient(
 			ellipse 70% 50% at 50% 24%,
-			rgba(110, 168, 254, 0.08) 0%,
+			rgba(110, 168, 254, 0.085) 0%,
 			transparent 70%
 		);
 	}
@@ -429,21 +434,14 @@
 		flex-direction: column;
 		align-items: center;
 		text-align: center;
-		gap: clamp(14px, 2.2svh, 22px);
+		gap: clamp(20px, 3.2svh, 30px);
 		will-change: transform, opacity;
-	}
-
-	.hero-mark {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.55));
 	}
 
 	.hero-eyebrow {
 		font-size: 13px;
 		font-weight: 600;
-		letter-spacing: 0.02em;
+		letter-spacing: 0.03em;
 		color: var(--fg-secondary);
 		padding: 5px 14px;
 		border-radius: 999px;
@@ -454,22 +452,16 @@
 	.hero-title {
 		display: flex;
 		flex-direction: column;
-		font-size: clamp(2.45rem, min(6.2vw, 7.6svh), 4.75rem);
+		align-items: center;
+		font-size: clamp(3rem, min(7.6vw, 9.8svh), 5.65rem);
 		font-weight: 800;
-		line-height: 1.04;
-		letter-spacing: -0.045em;
-		max-width: 18ch;
+		line-height: 1.02;
+		letter-spacing: -0.048em;
+		max-width: 14ch;
 	}
 
 	.hero-title-muted {
 		color: var(--fg-secondary);
-	}
-
-	.hero-sub {
-		font-size: clamp(0.98rem, min(1.55vw, 2.2svh), 1.18rem);
-		color: var(--fg-secondary);
-		max-width: 48ch;
-		line-height: 1.5;
 	}
 
 	.hero-actions {
@@ -482,7 +474,6 @@
 	}
 
 	.hero-cmd {
-		margin-top: 4px;
 		max-width: 100%;
 		display: flex;
 		justify-content: center;
@@ -545,110 +536,141 @@
 		max-width: 980px;
 	}
 
-	/* ── Slide 6: Comparison ── */
+	/* ── Slide 6: Unified Aesthetic Comparison Matrix ── */
 
-	.compare-grid {
+	.compare-matrix {
 		width: 100%;
-		max-width: 920px;
+		max-width: 940px;
+		border-radius: 22px;
+		background: rgba(13, 17, 24, 0.88);
+		border: 1px solid rgba(255, 255, 255, 0.09);
+		box-shadow:
+			0 32px 80px -28px rgba(0, 0, 0, 0.88),
+			0 1px 0 rgba(255, 255, 255, 0.06) inset;
+		overflow: hidden;
+		backdrop-filter: blur(18px);
+		-webkit-backdrop-filter: blur(18px);
+	}
+
+	.matrix-row {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 18px;
+		grid-template-columns: minmax(144px, 0.62fr) minmax(0, 1fr) minmax(0, 1.18fr);
+		align-items: stretch;
 	}
 
-	.compare-col {
-		border-radius: 20px;
-		padding: 24px;
-		background: var(--surface);
-		border: 1px solid var(--hairline);
+	.matrix-body-row {
+		border-top: 1px solid rgba(255, 255, 255, 0.065);
+		transition: background-color 150ms ease;
+	}
+
+	.matrix-body-row:hover {
+		background: rgba(255, 255, 255, 0.015);
+	}
+
+	.matrix-cell {
+		padding: 18px 24px;
 		display: flex;
-		flex-direction: column;
-		gap: 18px;
-	}
-
-	.compare-col.ours {
-		border-color: rgba(243, 246, 252, 0.22);
-		background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, var(--surface) 100%);
-	}
-
-	.compare-col-head {
-		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		padding-bottom: 14px;
-		border-bottom: 1px solid var(--hairline);
+		min-width: 0;
 	}
 
-	.compare-side-name {
+	.matrix-col-head {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 8px;
+		padding: 22px 24px;
+	}
+
+	.matrix-col-head.ours {
+		background: linear-gradient(
+			180deg,
+			rgba(110, 168, 254, 0.085) 0%,
+			rgba(255, 255, 255, 0.036) 100%
+		);
+		box-shadow:
+			inset 1px 0 0 rgba(255, 255, 255, 0.075),
+			inset 0 1px 0 rgba(255, 255, 255, 0.14);
+	}
+
+	.matrix-val.ours {
+		background: rgba(255, 255, 255, 0.032);
+		box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.065);
+	}
+
+	.matrix-side-name {
 		display: inline-flex;
 		align-items: center;
-		gap: 9px;
+		gap: 8px;
 		font-size: 16px;
 		font-weight: 700;
 		letter-spacing: -0.02em;
+		line-height: 1.2;
+	}
+
+	.matrix-side-name.consumer {
+		color: #b8c3d6;
+	}
+
+	.matrix-side-name.ours {
 		color: var(--fg);
 	}
 
-	.compare-tag {
+	.matrix-tag {
 		font-size: 11.5px;
 		font-weight: 600;
-		padding: 4px 10px;
+		padding: 3px 10px;
 		border-radius: 999px;
 		white-space: nowrap;
-	}
-
-	.compare-tag.warn {
-		color: #fca5a5;
-		background: rgba(248, 113, 113, 0.1);
-		border: 1px solid rgba(248, 113, 113, 0.25);
-	}
-
-	.compare-tag.good {
-		color: #86efac;
-		background: rgba(74, 222, 128, 0.1);
-		border: 1px solid rgba(74, 222, 128, 0.26);
-	}
-
-	.compare-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.compare-item {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		padding: 12px 0;
-	}
-
-	.compare-item + .compare-item {
-		border-top: 1px solid var(--hairline);
-	}
-
-	.compare-surface {
-		font-size: 11.5px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--fg-muted);
-	}
-
-	.compare-val {
-		font-size: 14.5px;
 		line-height: 1.35;
 	}
 
-	.compare-val.fail {
+	.matrix-tag.warn {
+		color: #fca5a5;
+		background: rgba(248, 113, 113, 0.09);
+		border: 1px solid rgba(248, 113, 113, 0.22);
+	}
+
+	.matrix-tag.good {
+		color: #86efac;
+		background: rgba(74, 222, 128, 0.1);
+		border: 1px solid rgba(74, 222, 128, 0.25);
+	}
+
+	.matrix-surface {
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.055em;
+		color: var(--fg-muted);
+	}
+
+	.matrix-val {
+		gap: 10px;
+		font-size: 14.5px;
+		line-height: 1.38;
+	}
+
+	.matrix-val.fail {
 		color: var(--fg-secondary);
 	}
 
-	.compare-val.pass {
+	.matrix-val.pass {
 		color: var(--fg);
 		font-weight: 500;
+	}
+
+	.val-dash {
+		width: 8px;
+		height: 1.5px;
+		border-radius: 999px;
+		background: rgba(248, 113, 113, 0.45);
+		flex-shrink: 0;
+	}
+
+	.val-check {
+		color: var(--verified);
+		flex-shrink: 0;
 	}
 
 	/* ── Slide 7: Setup + Boundaries + Footer ── */
@@ -750,32 +772,75 @@
 			gap: 18px;
 		}
 
-		.compare-grid {
-			grid-template-columns: 1fr;
-			gap: 10px;
-		}
-
-		.compare-col {
-			padding: 14px 16px;
+		.section-head {
 			gap: 8px;
-			border-radius: 16px;
 		}
 
-		.compare-col-head {
-			padding-bottom: 10px;
+		.compare-matrix {
+			border-radius: 18px;
 		}
 
-		.compare-item {
-			padding: 6px 0;
-			gap: 1px;
+		.matrix-corner {
+			display: none;
 		}
 
-		.compare-surface {
-			font-size: 10.5px;
+		.matrix-head {
+			grid-template-columns: 46% 54%;
 		}
 
-		.compare-val {
-			font-size: 13.5px;
+		.matrix-body-row {
+			grid-template-columns: 46% 54%;
+		}
+
+		.matrix-col-head {
+			padding: 14px 12px 12px;
+			gap: 5px;
+		}
+
+		.matrix-side-name {
+			font-size: 13px;
+			gap: 6px;
+		}
+
+		.matrix-tag {
+			font-size: 10px;
+			padding: 2px 7px;
+			white-space: normal;
+			border-radius: 8px;
+		}
+
+		.matrix-surface {
+			grid-column: 1 / -1;
+			padding: 10px 12px 2px;
+			font-size: 10px;
+			letter-spacing: 0.065em;
+			background: linear-gradient(
+				90deg,
+				transparent 0,
+				transparent 46%,
+				rgba(255, 255, 255, 0.065) 46%,
+				rgba(255, 255, 255, 0.065) calc(46% + 1px),
+				rgba(255, 255, 255, 0.032) calc(46% + 1px)
+			);
+		}
+
+		.matrix-val {
+			align-items: flex-start;
+			padding: 6px 12px 12px;
+			gap: 6px;
+			font-size: 12.5px;
+			line-height: 1.32;
+		}
+
+		.val-dash {
+			margin-top: 8px;
+			width: 6px;
+		}
+
+		.val-check {
+			width: 12px;
+			height: 12px;
+			margin-top: 2px;
 		}
 
 		.boundaries-grid {
@@ -785,8 +850,12 @@
 	}
 
 	@media (max-width: 640px) {
+		.hero-inner {
+			gap: 20px;
+		}
+
 		.hero-title {
-			font-size: clamp(2.15rem, 9.6vw, 2.75rem);
+			font-size: clamp(2.65rem, 11.4vw, 3.25rem);
 		}
 
 		.hero-actions {
@@ -805,6 +874,7 @@
 
 		.hero-cmd {
 			width: 100%;
+			max-width: 340px;
 		}
 
 		.site-footer {

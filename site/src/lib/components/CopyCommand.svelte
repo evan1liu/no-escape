@@ -107,6 +107,7 @@
 		border-radius: 0;
 		font-size: inherit;
 		color: inherit;
+		white-space: nowrap;
 	}
 
 	.prompt {
@@ -141,22 +142,14 @@
 	}
 
 	@media (max-width: 640px) {
-		.cmd-wrap {
+		.cmd-wrap.inset {
 			flex-direction: column;
 			align-items: stretch;
 			gap: 8px;
-		}
-
-		.cmd-wrap.hero {
-			width: 100%;
-			padding: 12px 12px 10px 14px;
-		}
-
-		.cmd-wrap.inset {
 			padding: 10px 10px 8px 12px;
 		}
 
-		.cmd-code {
+		.cmd-wrap.inset .cmd-code {
 			white-space: pre-wrap;
 			overflow-wrap: break-word;
 			font-size: 12px;
@@ -164,8 +157,30 @@
 			align-items: flex-start;
 		}
 
-		.copy-btn {
+		.cmd-wrap.inset .cmd-code code {
+			white-space: pre-wrap;
+		}
+
+		.cmd-wrap.inset .copy-btn {
 			align-self: flex-end;
+		}
+
+		/* Compact 1-line hero CLI bar on mobile */
+		.cmd-wrap.hero {
+			width: 100%;
+			padding: 5px 5px 5px 12px;
+			gap: 8px;
+		}
+
+		.cmd-wrap.hero .cmd-code {
+			font-size: 11.25px;
+			mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+			-webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+		}
+
+		.cmd-wrap.hero .copy-btn {
+			padding: 6px 9px;
+			font-size: 12px;
 		}
 	}
 </style>
