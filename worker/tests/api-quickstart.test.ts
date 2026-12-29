@@ -20,12 +20,20 @@ export async function runApiQuickstartTests(): Promise<void> {
   assert.ok(htmlText.includes('<title>No Escape</title>'));
   assert.ok(htmlText.includes('class="brand-name">No Escape<'));
   assert.ok(
-    htmlText.includes('M9.5 23.5V8.5H13.1L18.9 17.6V8.5H22.5V23.5H18.9L13.1 14.4V23.5H9.5Z'),
-    'Dashboard HTML must render the custom geometric No Escape mark',
+    htmlText.includes('M16 5.5L24.5 9.2V15.4C24.5 20.6 20.9 24.9 16 26.5C11.1 24.9 7.5 20.6 7.5 15.4V9.2L16 5.5Z') && htmlText.includes('M12.5 12L19.5 19M19.5 12L12.5 19'),
+    'Dashboard HTML must render the canonical Shield-with-X No Escape mark',
   );
   assert.ok(
-    !htmlText.includes('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'),
-    'Dashboard HTML must not render the legacy shield icon',
+    htmlText.includes('rel="icon" type="image/svg+xml"'),
+    'Dashboard HTML must include the canonical Shield-with-X SVG favicon',
+  );
+  assert.ok(
+    !htmlText.includes('M12.8 15.9L15 18.1') && !htmlText.includes('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'),
+    'Dashboard HTML must not render legacy shield-with-checkmark or generic shield paths',
+  );
+  assert.ok(
+    !htmlText.includes('M9.5 23.5V8.5H13.1L18.9 17.6V8.5H22.5V23.5H18.9L13.1 14.4V23.5H9.5Z'),
+    'Dashboard HTML must not render the replaced temporary N mark',
   );
   assert.ok(!/focus\s*fortress/i.test(htmlText), 'Dashboard HTML must not contain legacy brand');
   assert.ok(htmlText.includes('sessions-setup-strip'));
