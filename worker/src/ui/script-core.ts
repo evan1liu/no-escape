@@ -2,6 +2,18 @@ export const UI_SCRIPT_CORE = String.raw`const TIMEZONES = [
   'America/Chicago','America/New_York','America/Denver','America/Los_Angeles',
   'America/Phoenix','UTC','Europe/London','Europe/Berlin','Asia/Taipei','Asia/Tokyo','Asia/Singapore'
 ];
+const ANDROID_PRESETS = [
+  { label: 'TikTok', pkg: 'com.zhiliaoapp.musically' },
+  { label: 'Instagram', pkg: 'com.instagram.android' },
+  { label: 'X', pkg: 'com.twitter.android' },
+  { label: 'YouTube', pkg: 'com.google.android.youtube' },
+  { label: 'Reddit', pkg: 'com.reddit.frontpage' },
+  { label: 'Discord', pkg: 'com.discord' },
+  { label: 'Twitch', pkg: 'tv.twitch.android.app' },
+  { label: 'Snapchat', pkg: 'com.snapchat.android' },
+  { label: 'Facebook', pkg: 'com.facebook.katana' },
+  { label: 'Chrome', pkg: 'com.android.chrome' }
+];
 let STATE = null;
 let selectedBlId = null;
 let blSubTab = 'domains';
@@ -13,6 +25,7 @@ let smSelectedBlIds = new Set();
 let enrollPlat = 'macOS';
 let selectedTz = 'America/Chicago';
 let selectedSantaType = 'SIGNINGID';
+let lastAndroidEnroll = null;
 
 function getToken() { return (localStorage.getItem('ne_tok') || localStorage.getItem('ff_tok') || '').trim(); }
 function setupDismissKey(setup) {
@@ -71,7 +84,7 @@ function renderSetupSurfaces() {
     sessStrip.innerHTML =
       '<div class="setup-strip-head">' +
         '<div class="setup-caps">' +
-          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Santa, and Windows Ready</span></span>' +
+          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Android DPC, Santa &amp; Windows Ready</span></span>' +
           (!setup.apple_mdm_ready ? '<span class="setup-cap"><span class="setup-cap-dot"></span><span>Apple MDM Pending</span></span>' : '') +
           (!setup.admin_token_configured ? '<span class="setup-cap notice"><span class="setup-cap-dot"></span><span>Admin Token Unset</span></span>' : '') +
         '</div>' +
@@ -100,7 +113,7 @@ function renderSetupSurfaces() {
     devStrip.innerHTML =
       '<div class="setup-strip-head">' +
         '<div class="setup-caps">' +
-          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Santa, and Windows Ready</span></span>' +
+          '<span class="setup-cap ready"><span class="setup-cap-dot"></span><span>Encrypted DNS, Android DPC, Santa &amp; Windows Ready</span></span>' +
           '<span class="setup-cap"><span class="setup-cap-dot"></span><span>Apple MDM Pending</span></span>' +
         '</div>' +
       '</div>' +
@@ -128,7 +141,7 @@ function renderSetupSurfaces() {
     setRows.innerHTML =
       '<div class="row-item" style="cursor:default;">' +
         '<div class="row-main">' +
-          '<div class="row-title">Encrypted DNS, Santa, and Windows</div>' +
+          '<div class="row-title">Encrypted DNS, Android DPC, Santa &amp; Windows</div>' +
           '<div class="row-sub"><span>' + esc(dohUrl) + '</span></div>' +
         '</div>' +
         '<div class="row-right">' +
@@ -165,11 +178,35 @@ function renderSetupSurfaces() {
 }
 function updateEnrollNote() {
   const note = document.getElementById('em-mdm-note');
+  const submitBtn = document.getElementById('em-submit-btn');
+  const nameInput = document.getElementById('em-name');
+  const resBox = document.getElementById('em-android-result');
   if (!note) return;
   const ready = Boolean(STATE && STATE.setup_status && STATE.setup_status.apple_mdm_ready);
-  if (!ready && enrollPlat !== 'Windows') {
+
+  if (nameInput) {
+    nameInput.placeholder =
+      enrollPlat === 'android' ? 'pixel-9' :
+      enrollPlat === 'Windows' ? 'workstation' :
+      enrollPlat === 'iOS' ? 'iphone' : 'macbook-pro';
+  }
+  if (submitBtn) {
+    submitBtn.textContent =
+      enrollPlat === 'android' ? 'Register Android Device' :
+      enrollPlat === 'Windows' ? 'Download Script' : 'Download Profile';
+  }
+  if (resBox && enrollPlat !== 'android') {
+    resBox.style.display = 'none';
+    resBox.innerHTML = '';
+    lastAndroidEnroll = null;
+  }
+
+  if (enrollPlat === 'android') {
     note.style.display = 'block';
-    note.innerHTML = 'Apple MDM certificates are not configured yet. Run <code>./scripts/setup.sh --add-mdm</code> first, or switch Platform to Windows PC for immediate Quick Start lockdown.';
+    note.innerHTML = '<strong>Android Enterprise Device Owner (DPC)</strong> works immediately with zero Apple certificates. Register your device to get <strong>Path A (Zero-Wipe ADB Script)</strong>, <strong>Path B (Factory 6-Tap QR Provisioning)</strong>, and <strong>Fallback (Private DNS / DoH)</strong>.';
+  } else if (!ready && enrollPlat !== 'Windows') {
+    note.style.display = 'block';
+    note.innerHTML = 'Apple MDM certificates are not configured yet. Run <code>./scripts/setup.sh --add-mdm</code> first, or switch Platform to Android (Device Owner) or Windows PC for immediate Quick Start lockdown.';
   } else {
     note.style.display = 'none';
     note.innerHTML = '';

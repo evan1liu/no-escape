@@ -1,5 +1,6 @@
-import { DEFAULT_SETTINGS, normalizeDomain } from './policy.ts';
+import { DEFAULT_SETTINGS, normalizeAndroidPackage, normalizeDomain } from './policy.ts';
 import type {
+  AndroidDeviceMeta,
   AppSettings,
   AuditEvent,
   Blocklist,
@@ -23,6 +24,7 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   domains_json TEXT NOT NULL DEFAULT '[]',
   url_patterns_json TEXT NOT NULL DEFAULT '[]',
   ios_bundle_ids_json TEXT NOT NULL DEFAULT '[]',
+  android_packages_json TEXT NOT NULL DEFAULT '[]',
   santa_rules_json TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0
@@ -54,7 +56,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   last_seen INTEGER NOT NULL DEFAULT 0,
   last_policy_hash TEXT NOT NULL DEFAULT '',
   last_base_hash TEXT NOT NULL DEFAULT '',
-  installed_apps_json TEXT NOT NULL DEFAULT '[]'
+  installed_apps_json TEXT NOT NULL DEFAULT '[]',
+  android_meta_json TEXT NOT NULL DEFAULT '{}'
 )`,
   `CREATE TABLE IF NOT EXISTS mdm_commands (
   command_uuid TEXT PRIMARY KEY,
@@ -81,6 +84,11 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_events(id DESC)`,
 ];
 
+const MIGRATION_STATEMENTS: readonly string[] = [
+  `ALTER TABLE blocklists ADD COLUMN android_packages_json TEXT NOT NULL DEFAULT '[]'`,
+  `ALTER TABLE devices ADD COLUMN android_meta_json TEXT NOT NULL DEFAULT '{}'`,
+];
+
 let schemaReady = false;
 let schemaInFlight: Promise<void> | null = null;
 
@@ -96,6 +104,14 @@ export async function ensureSchema(db: D1Database): Promise<void> {
       try {
         const stmts = SCHEMA_STATEMENTS.map((sql) => db.prepare(sql));
         await db.batch(stmts);
+        // Backfill new columns on existing deployments created before Android DPC support.
+        for (const sql of MIGRATION_STATEMENTS) {
+          try {
+            await db.prepare(sql).run();
+          } catch {
+            // Column already exists on fresh or migrated databases.
+          }
+        }
         schemaReady = true;
       } finally {
         schemaInFlight = null;
@@ -117,7 +133,7 @@ function safeJson<T>(raw: string | null | undefined, fallback: T): T {
 export async function listBlocklists(db: D1Database): Promise<Blocklist[]> {
   const res = await db
     .prepare(
-      'SELECT id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, santa_rules_json, created_at, updated_at FROM blocklists ORDER BY name COLLATE NOCASE ASC',
+      'SELECT id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, android_packages_json, santa_rules_json, created_at, updated_at FROM blocklists ORDER BY name COLLATE NOCASE ASC',
     )
     .all<Record<string, unknown>>();
   return (res.results || []).map((r) => ({
@@ -127,6 +143,7 @@ export async function listBlocklists(db: D1Database): Promise<Blocklist[]> {
     domains: safeJson<string[]>(String(r.domains_json || '[]'), []),
     url_patterns: safeJson<string[]>(String(r.url_patterns_json || '[]'), []),
     ios_bundle_ids: safeJson<string[]>(String(r.ios_bundle_ids_json || '[]'), []),
+    android_packages: safeJson<string[]>(String(r.android_packages_json || '[]'), []),
     santa_rules: safeJson<SantaRuleSpec[]>(String(r.santa_rules_json || '[]'), []),
     created_at: Number(r.created_at || 0),
     updated_at: Number(r.updated_at || 0),
@@ -136,7 +153,7 @@ export async function listBlocklists(db: D1Database): Promise<Blocklist[]> {
 export async function getBlocklist(db: D1Database, id: string): Promise<Blocklist | null> {
   const r = await db
     .prepare(
-      'SELECT id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, santa_rules_json, created_at, updated_at FROM blocklists WHERE id = ?',
+      'SELECT id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, android_packages_json, santa_rules_json, created_at, updated_at FROM blocklists WHERE id = ?',
     )
     .bind(id)
     .first<Record<string, unknown>>();
@@ -148,6 +165,7 @@ export async function getBlocklist(db: D1Database, id: string): Promise<Blocklis
     domains: safeJson<string[]>(String(r.domains_json || '[]'), []),
     url_patterns: safeJson<string[]>(String(r.url_patterns_json || '[]'), []),
     ios_bundle_ids: safeJson<string[]>(String(r.ios_bundle_ids_json || '[]'), []),
+    android_packages: safeJson<string[]>(String(r.android_packages_json || '[]'), []),
     santa_rules: safeJson<SantaRuleSpec[]>(String(r.santa_rules_json || '[]'), []),
     created_at: Number(r.created_at || 0),
     updated_at: Number(r.updated_at || 0),
@@ -159,6 +177,9 @@ export async function upsertBlocklist(db: D1Database, bl: Blocklist): Promise<vo
   const doms = Array.from(new Set(bl.domains.map(normalizeDomain).filter(Boolean))).sort();
   const urls = dedup(bl.url_patterns).sort();
   const ios = dedup(bl.ios_bundle_ids).sort();
+  const androidPkgs = Array.from(
+    new Set((bl.android_packages || []).map(normalizeAndroidPackage).filter(Boolean)),
+  ).sort();
   const santaSeen = new Set<string>();
   const santa: SantaRuleSpec[] = [];
   for (const r of bl.santa_rules) {
@@ -172,14 +193,15 @@ export async function upsertBlocklist(db: D1Database, bl: Blocklist): Promise<vo
   }
   await db
     .prepare(
-      `INSERT INTO blocklists (id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, santa_rules_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO blocklists (id, name, description, domains_json, url_patterns_json, ios_bundle_ids_json, android_packages_json, santa_rules_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          description = excluded.description,
          domains_json = excluded.domains_json,
          url_patterns_json = excluded.url_patterns_json,
          ios_bundle_ids_json = excluded.ios_bundle_ids_json,
+         android_packages_json = excluded.android_packages_json,
          santa_rules_json = excluded.santa_rules_json,
          updated_at = excluded.updated_at`,
     )
@@ -190,6 +212,7 @@ export async function upsertBlocklist(db: D1Database, bl: Blocklist): Promise<vo
       JSON.stringify(doms),
       JSON.stringify(urls),
       JSON.stringify(ios),
+      JSON.stringify(androidPkgs),
       JSON.stringify(santa),
       bl.created_at,
       bl.updated_at,
@@ -314,7 +337,7 @@ export async function saveSettingsPatch(db: D1Database, patch: Partial<AppSettin
 export async function listDevices(db: D1Database): Promise<DeviceRecord[]> {
   const res = await db
     .prepare(
-      'SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json FROM devices ORDER BY last_seen DESC',
+      'SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json, android_meta_json FROM devices ORDER BY last_seen DESC',
     )
     .all<DeviceRecord>();
   return res.results || [];
@@ -323,11 +346,70 @@ export async function listDevices(db: D1Database): Promise<DeviceRecord[]> {
 export async function getDevice(db: D1Database, udid: string): Promise<DeviceRecord | null> {
   const r = await db
     .prepare(
-      'SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json FROM devices WHERE udid = ?',
+      'SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json, android_meta_json FROM devices WHERE udid = ?',
     )
     .bind(udid)
     .first<DeviceRecord>();
   return r || null;
+}
+
+export async function getDeviceByToken(db: D1Database, tokenHex: string): Promise<DeviceRecord | null> {
+  const r = await db
+    .prepare(
+      "SELECT udid, name, platform, topic, token_hex, push_magic, last_seen, last_policy_hash, last_base_hash, installed_apps_json, android_meta_json FROM devices WHERE token_hex = ? AND LOWER(platform) = 'android'",
+    )
+    .bind(tokenHex)
+    .first<DeviceRecord>();
+  return r || null;
+}
+
+export async function upsertAndroidDevice(
+  db: D1Database,
+  udid: string,
+  name: string,
+  tokenHex: string,
+  meta: AndroidDeviceMeta,
+): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  await db
+    .prepare(
+      `INSERT INTO devices (udid, name, platform, token_hex, last_seen, android_meta_json)
+       VALUES (?, ?, 'android', ?, ?, ?)
+       ON CONFLICT(udid) DO UPDATE SET
+         name = CASE WHEN excluded.name != '' THEN excluded.name ELSE devices.name END,
+         platform = 'android',
+         token_hex = CASE WHEN excluded.token_hex != '' THEN excluded.token_hex ELSE devices.token_hex END,
+         android_meta_json = excluded.android_meta_json`,
+    )
+    .bind(udid, name, tokenHex, now, JSON.stringify(meta))
+    .run();
+}
+
+export async function updateAndroidDeviceMeta(
+  db: D1Database,
+  udid: string,
+  meta: AndroidDeviceMeta,
+  lastSeenSec?: number,
+): Promise<void> {
+  if (lastSeenSec !== undefined) {
+    await db
+      .prepare('UPDATE devices SET android_meta_json = ?, last_seen = ? WHERE udid = ?')
+      .bind(JSON.stringify(meta), lastSeenSec, udid)
+      .run();
+  } else {
+    await db
+      .prepare('UPDATE devices SET android_meta_json = ? WHERE udid = ?')
+      .bind(JSON.stringify(meta), udid)
+      .run();
+  }
+}
+
+export async function updateDeviceName(db: D1Database, udid: string, name: string): Promise<void> {
+  await db.prepare('UPDATE devices SET name = ? WHERE udid = ?').bind(name, udid).run();
+}
+
+export async function deleteDevice(db: D1Database, udid: string): Promise<void> {
+  await db.prepare('DELETE FROM devices WHERE udid = ?').bind(udid).run();
 }
 
 export async function upsertDeviceAuthenticate(

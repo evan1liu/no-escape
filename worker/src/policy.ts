@@ -57,6 +57,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   upstream_doh: 'https://1.1.1.1/dns-query',
   upstream_doh_fallback: 'https://1.0.0.1/dns-query',
   gateway_doh_url: '',
+  android_private_dns_host: '',
+  android_apk_url: 'https://github.com/evan1liu/no-escape/releases/latest/download/no-escape-dpc-release.apk',
   scheduled_domain_ttl_secs: 30,
   append_only_mode: false,
   adult_shield_enabled: false,
@@ -78,6 +80,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ],
   anti_bypass_url_patterns: [],
   anti_bypass_ios_bundles: [],
+  anti_bypass_android_packages: [],
   anti_bypass_santa_rules: [],
   managed_app_feeds: [],
   managed_app_feeds_checked_at: 0,
@@ -105,6 +108,21 @@ export function normalizeDomain(raw: string): string {
     .replace(/^\.+|\.+$/g, '');
 }
 
+export function normalizeAndroidPackage(raw: string): string {
+  return raw.trim();
+}
+
+export function sessionAppliesToDevice(session: Session, deviceId: string, platform: string): boolean {
+  if (!Array.isArray(session.devices) || session.devices.length === 0) return true;
+  const plat = platform.trim().toLowerCase();
+  const id = deviceId.trim().toLowerCase();
+  for (const target of session.devices) {
+    const t = String(target || '').trim().toLowerCase();
+    if (!t || t === 'all' || t === plat || t === id) return true;
+  }
+  return false;
+}
+
 export function domainMatches(qname: string, rule: string): boolean {
   const q = normalizeDomain(qname);
   const r = normalizeDomain(rule);
@@ -122,7 +140,7 @@ export function parseHhmm(hhmm: string): number {
   return Math.max(0, Math.min(1440, h * 60 + min));
 }
 
-function getLocalClock(now: Date, timeZone: string): {
+export function getLocalClock(now: Date, timeZone: string): {
   weekday: number;
   minuteOfDay: number;
   formatted: string;
@@ -205,31 +223,31 @@ export function isSessionActiveAt(
   nowUnix: number,
   weekday: number,
   minuteOfDay: number,
-): { active: boolean; remainingMinutes: number | null; endsAtIso: string | null } {
+): { active: boolean; remainingMinutes: number | null; endsAtIso: string | null; endsAtMs: number | null } {
   if (!session.enabled) {
-    return { active: false, remainingMinutes: null, endsAtIso: null };
+    return { active: false, remainingMinutes: null, endsAtIso: null, endsAtMs: null };
   }
   if (session.kind === 'permanent') {
-    return { active: true, remainingMinutes: null, endsAtIso: null };
+    return { active: true, remainingMinutes: null, endsAtIso: null, endsAtMs: null };
   }
   if (session.kind === 'instant') {
     if (nowUnix >= session.starts_at && nowUnix < session.ends_at) {
       const rem = Math.max(1, Math.ceil((session.ends_at - nowUnix) / 60));
+      const endsAtMs = session.ends_at * 1000;
       return {
         active: true,
         remainingMinutes: rem,
-        endsAtIso: new Date(session.ends_at * 1000).toISOString(),
+        endsAtIso: new Date(endsAtMs).toISOString(),
+        endsAtMs,
       };
     }
-    return { active: false, remainingMinutes: null, endsAtIso: null };
+    return { active: false, remainingMinutes: null, endsAtIso: null, endsAtMs: null };
   }
   const rec = isRecurringActive(session, weekday, minuteOfDay);
-  if (!rec.active) return { active: false, remainingMinutes: null, endsAtIso: null };
-  const endsAtIso =
-    rec.remainingMinutes !== null
-      ? new Date((nowUnix + rec.remainingMinutes * 60) * 1000).toISOString()
-      : null;
-  return { active: true, remainingMinutes: rec.remainingMinutes, endsAtIso };
+  if (!rec.active) return { active: false, remainingMinutes: null, endsAtIso: null, endsAtMs: null };
+  const endsAtMs = rec.remainingMinutes !== null ? (nowUnix + rec.remainingMinutes * 60) * 1000 : null;
+  const endsAtIso = endsAtMs !== null ? new Date(endsAtMs).toISOString() : null;
+  return { active: true, remainingMinutes: rec.remainingMinutes, endsAtIso, endsAtMs };
 }
 
 function findNextTransition(
@@ -283,6 +301,7 @@ export async function evaluatePolicy(
   const blockedDomains = new Set<string>();
   const blockedUrlPatterns = new Set<string>();
   const blockedIosBundles = new Set<string>();
+  const blockedAndroidPackages = new Set<string>();
   const blockedSantaMap = new Map<string, SantaRuleSpec>();
   const allScheduledDomains = new Set<string>();
   let allWebsitesBlocked = false;
@@ -312,6 +331,7 @@ export async function evaluatePolicy(
       all_websites: s.all_websites,
       blocklist_ids: s.blocklist_ids,
       ends_at_iso: res.endsAtIso,
+      ends_at_ms: res.endsAtMs,
       remaining_minutes: res.remainingMinutes,
     });
     if (s.locked) {
@@ -334,6 +354,10 @@ export async function evaluatePolicy(
       for (const b of bl.ios_bundle_ids) {
         const nb = b.trim();
         if (nb) blockedIosBundles.add(nb);
+      }
+      for (const pkg of bl.android_packages || []) {
+        const np = normalizeAndroidPackage(pkg);
+        if (np) blockedAndroidPackages.add(np);
       }
       for (const r of bl.santa_rules) {
         if (!r.identifier?.trim()) continue;
@@ -359,6 +383,10 @@ export async function evaluatePolicy(
     for (const b of settings.anti_bypass_ios_bundles) {
       if (b.trim()) blockedIosBundles.add(b.trim());
     }
+    for (const pkg of settings.anti_bypass_android_packages || []) {
+      const np = normalizeAndroidPackage(pkg);
+      if (np) blockedAndroidPackages.add(np);
+    }
     for (const r of settings.anti_bypass_santa_rules) {
       if (!r.identifier?.trim()) continue;
       const key = `${r.rule_type.toUpperCase()}:${r.identifier.trim()}`;
@@ -376,11 +404,13 @@ export async function evaluatePolicy(
   const sortedDomains = Array.from(blockedDomains).sort();
   const sortedUrls = Array.from(blockedUrlPatterns).sort();
   const sortedIos = Array.from(blockedIosBundles).sort();
+  const sortedAndroid = Array.from(blockedAndroidPackages).sort();
   const sortedSanta = Array.from(blockedSantaMap.values()).sort((a, b) =>
     `${a.rule_type}:${a.identifier}`.localeCompare(`${b.rule_type}:${b.identifier}`),
   );
 
   const iosPolicyHash = await sha256Hex(sortedIos.join('\n') + '\n');
+  const androidPolicyHash = await sha256Hex(sortedAndroid.join('\n') + '\n');
   const santaPolicyHash = await sha256Hex(
     sortedSanta.map((r) => `${r.rule_type}:${r.identifier}`).join('\n') + '\n',
   );
@@ -395,6 +425,8 @@ export async function evaluatePolicy(
       ...sortedUrls,
       'IOS',
       ...sortedIos,
+      'ANDROID',
+      ...sortedAndroid,
       'SANTA',
       ...sortedSanta.map((r) => `${r.rule_type}:${r.identifier}`),
     ].join('\n'),
@@ -413,12 +445,14 @@ export async function evaluatePolicy(
     blocked_domains: sortedDomains,
     blocked_url_patterns: sortedUrls,
     blocked_ios_bundle_ids: sortedIos,
+    blocked_android_packages: sortedAndroid,
     blocked_santa_rules: sortedSanta,
     all_scheduled_domains: Array.from(allScheduledDomains).sort(),
     infra_allow_domains: Array.from(infraAllow).sort(),
     next_transition_local: nextT.label,
     next_transition_in_minutes: nextT.minutes,
     ios_policy_hash: iosPolicyHash,
+    android_policy_hash: androidPolicyHash,
     santa_policy_hash: santaPolicyHash,
     overall_policy_hash: overallPolicyHash,
   };
@@ -455,6 +489,7 @@ export function verifyBlocklistEditAllowed(
     domains: string[];
     url_patterns: string[];
     ios_bundle_ids: string[];
+    android_packages?: string[];
     santa_rules: SantaRuleSpec[];
   },
   isLocked: boolean,
@@ -491,6 +526,19 @@ export function verifyBlocklistEditAllowed(
         ok: false,
         status: appendOnlyMode ? 403 : 423,
         reason: `Cannot remove iOS app '${b}' while this blocklist is enforced by a locked session.`,
+      };
+    }
+  }
+
+  const nextAndroid = new Set(
+    (next.android_packages ?? existing.android_packages ?? []).map(normalizeAndroidPackage).filter(Boolean),
+  );
+  for (const pkg of (existing.android_packages || []).map(normalizeAndroidPackage).filter(Boolean)) {
+    if (!nextAndroid.has(pkg)) {
+      return {
+        ok: false,
+        status: appendOnlyMode ? 403 : 423,
+        reason: `Cannot remove Android app '${pkg}' while this blocklist is enforced by a locked session.`,
       };
     }
   }

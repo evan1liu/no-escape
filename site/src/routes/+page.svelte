@@ -32,6 +32,11 @@
 			noEscape: 'Apps vanish · no Remove button'
 		},
 		{
+			surface: 'Android',
+			consumer: 'Revoke Accessibility or force-stop',
+			noEscape: 'Device Owner DPC · apps hidden · locked'
+		},
+		{
 			surface: 'Browsers',
 			consumer: 'Open Incognito or switch',
 			noEscape: 'OS-level DoH + forced policy'
@@ -63,7 +68,7 @@
 		},
 		{
 			title: 'Android',
-			detail: 'Supported via Private DNS (DoH); full OS MDM targets Mac, iPhone, iPad, and Windows.'
+			detail: 'Zero-wipe ADB Device Owner needs accounts briefly removed once (or 6-tap QR reset); Private DNS fallback needs no ADB.'
 		}
 	];
 
@@ -375,7 +380,7 @@
 			<div class="section-head" data-reveal>
 				<h2 class="slide-title">1-Command Setup.</h2>
 				<p class="slide-sub">
-					Deploy your Cloudflare Worker, then enroll Mac, iPhone, iPad, or Windows.
+					Deploy your Cloudflare Worker, then enroll Mac, iPhone, iPad, Android, or Windows.
 				</p>
 			</div>
 

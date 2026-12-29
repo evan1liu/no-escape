@@ -365,6 +365,8 @@ export async function reconcileAllDevices(
   const errors: string[] = [];
 
   for (const dev of devices) {
+    const plat = dev.platform.toLowerCase();
+    if (plat !== 'macos' && plat !== 'ios' && plat !== 'ipados') continue;
     const targetBaseHash = await profiles.baseProfileHash(settings, host, dev.platform);
     const targetHash = dev.platform === 'macOS' ? eff.overall_policy_hash : eff.ios_policy_hash;
     const baseChanged = dev.last_base_hash !== targetBaseHash;

@@ -1,3 +1,15 @@
+import {
+  buildAndroidProvisioningQr,
+  generateAndroidDeviceToken,
+  handleAndroidCheckin,
+  handleAndroidPolicy,
+  handleAndroidProvisioningQr,
+  handleAndroidSetupScript,
+  hasActiveLockedSessionForDevice,
+  parseAndroidMeta,
+  resolvePrivateDnsHost,
+  verifyAndroidDeviceEditAllowed,
+} from './android.ts';
 import { generateDeviceP12 } from './crypto.ts';
 import * as db from './db.ts';
 import { decodeBase64Url, handleDohWire } from './doh.ts';
@@ -10,13 +22,21 @@ import {
   reconcileManagedAppFeeds,
   wakeDevice,
 } from './mdm.ts';
-import { evaluatePolicy, normalizeDomain, verifyBlocklistEditAllowed } from './policy.ts';
+import {
+  evaluatePolicy,
+  normalizeAndroidPackage,
+  normalizeDomain,
+  verifyBlocklistEditAllowed,
+} from './policy.ts';
 import * as profiles from './profiles.ts';
 import { handleSanta } from './santa.ts';
 import { DASHBOARD_HTML } from './ui.ts';
 import type {
+  AndroidDeviceMeta,
+  AndroidRestrictions,
   AppSettings,
   Blocklist,
+  DeviceRecord,
   Env,
   SantaRuleSpec,
   Session,
@@ -67,22 +87,11 @@ function slugify(input: string, fallback = 'item'): string {
   return s || fallback;
 }
 
-async function handleStatus(env: Env, host: string): Promise<Response> {
-  const [settings, blocklists, sessions, devices, recent_events] = await Promise.all([
-    db.loadSettings(env.DB),
-    db.listBlocklists(env.DB),
-    db.listSessions(env.DB),
-    db.listDevices(env.DB),
-    db.recentEvents(env.DB, 30),
-  ]);
-  if (host && settings.server_hostname !== host) {
-    await db.saveSettingsPatch(env.DB, { server_hostname: host }).catch(() => {});
-    settings.server_hostname = host;
-  }
-  const effective = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
-  // Never expose APNs push_magic or token_hex to the browser UI
-  const safeDevices = devices.map((d) => ({
+function toSafeDevice(d: DeviceRecord): Record<string, unknown> {
+  const isAndroid = d.platform.toLowerCase() === 'android';
+  return {
     udid: d.udid,
+    id: d.udid,
     name: d.name,
     platform: d.platform,
     last_seen: d.last_seen,
@@ -96,8 +105,25 @@ async function handleStatus(env: Env, host: string): Promise<Response> {
         return [];
       }
     })(),
-  }));
+    ...(isAndroid ? { android_meta: parseAndroidMeta(d.android_meta_json) } : {}),
+  };
+}
 
+async function handleStatus(env: Env, host: string): Promise<Response> {
+  const [settings, blocklists, sessions, devices, recent_events] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listBlocklists(env.DB),
+    db.listSessions(env.DB),
+    db.listDevices(env.DB),
+    db.recentEvents(env.DB, 30),
+  ]);
+  if (host && settings.server_hostname !== host) {
+    await db.saveSettingsPatch(env.DB, { server_hostname: host }).catch(() => {});
+    settings.server_hostname = host;
+  }
+  const effective = await evaluatePolicy(new Date(), settings, blocklists, sessions, host);
+  // Never expose APNs push_magic, APNs token_hex, or Android device bearer token to the browser UI
+  const safeDevices = devices.map(toSafeDevice);
   const setup_status = getSetupStatus(env, settings);
 
   return Response.json({
@@ -259,7 +285,7 @@ async function handleUpdateSession(
   }
 
   await db.upsertSession(env.DB, updated);
-  await db.recordEvent(env.DB, 'session', 'owner', `Updated session '${updated.name}' (enabled=${updated.enabled})`);
+  await db.recordEvent(env.DB, 'session', 'owner', `Updated session '${updated.name}'`);
   const rec = await reconcileAllDevices(env, host, false);
   const nextSessions = await db.listSessions(env.DB);
   const nextEff = await evaluatePolicy(new Date(), settings, blocklists, nextSessions, host);
@@ -326,6 +352,9 @@ async function handleCreateBlocklist(request: Request, env: Env): Promise<Respon
     domains: Array.isArray(body.domains) ? body.domains.map(String).map(normalizeDomain).filter(Boolean) : [],
     url_patterns: Array.isArray(body.url_patterns) ? body.url_patterns.map(String).filter(Boolean) : [],
     ios_bundle_ids: Array.isArray(body.ios_bundle_ids) ? body.ios_bundle_ids.map(String).filter(Boolean) : [],
+    android_packages: Array.isArray(body.android_packages)
+      ? Array.from(new Set(body.android_packages.map(String).map(normalizeAndroidPackage).filter(Boolean))).sort()
+      : [],
     santa_rules: Array.isArray(body.santa_rules) ? (body.santa_rules as SantaRuleSpec[]) : [],
     created_at: nowUnix,
     updated_at: nowUnix,
@@ -365,13 +394,22 @@ async function handleUpdateBlocklist(
   const nextIos = Array.isArray(body.ios_bundle_ids)
     ? body.ios_bundle_ids.map(String).map((s) => s.trim()).filter(Boolean)
     : existing.ios_bundle_ids;
+  const nextAndroid = Array.isArray(body.android_packages)
+    ? body.android_packages.map(String).map(normalizeAndroidPackage).filter(Boolean)
+    : existing.android_packages;
   const nextSanta = Array.isArray(body.santa_rules)
     ? (body.santa_rules as SantaRuleSpec[])
     : existing.santa_rules;
 
   const check = verifyBlocklistEditAllowed(
     existing,
-    { domains: nextDomains, url_patterns: nextUrls, ios_bundle_ids: nextIos, santa_rules: nextSanta },
+    {
+      domains: nextDomains,
+      url_patterns: nextUrls,
+      ios_bundle_ids: nextIos,
+      android_packages: nextAndroid,
+      santa_rules: nextSanta,
+    },
     isLocked,
     settings.append_only_mode,
   );
@@ -386,6 +424,7 @@ async function handleUpdateBlocklist(
     domains: nextDomains,
     url_patterns: nextUrls,
     ios_bundle_ids: nextIos,
+    android_packages: nextAndroid,
     santa_rules: nextSanta,
     updated_at: Math.floor(Date.now() / 1000),
   };
@@ -395,7 +434,7 @@ async function handleUpdateBlocklist(
     env.DB,
     'blocklist',
     'owner',
-    `Updated '${updated.name}' (${updated.domains.length} sites, ${updated.ios_bundle_ids.length} iOS apps, ${updated.santa_rules.length} Mac apps)`,
+    `Updated '${updated.name}' (${updated.domains.length} sites, ${updated.ios_bundle_ids.length} iOS apps, ${updated.android_packages.length} Android apps, ${updated.santa_rules.length} Mac apps)`,
   );
   const rec = await reconcileAllDevices(env, host, false);
   const nextBlocklists = await db.listBlocklists(env.DB);
@@ -463,9 +502,54 @@ async function handleEnrollDevice(request: Request, env: Env, host: string): Pro
   if (authErr) return authErr;
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const deviceName = slugify(String(body.device_name || 'device'), 'device');
+  const rawName = String(body.device_name || body.name || '').trim();
+  const deviceName = slugify(rawName || 'device', 'device');
   const platform = String(body.platform || 'macOS').trim();
   const settings = await db.loadSettings(env.DB);
+
+  if (platform.toLowerCase() === 'android') {
+    const udid = `android-${deviceName}-${crypto.randomUUID().slice(0, 6)}`;
+    const deviceToken = generateAndroidDeviceToken();
+    const initialPackages = Array.isArray(body.android_packages)
+      ? Array.from(new Set(body.android_packages.map(String).map(normalizeAndroidPackage).filter(Boolean))).sort()
+      : [];
+    const initialRestrictions =
+      body.restrictions && typeof body.restrictions === 'object' && !Array.isArray(body.restrictions)
+        ? (body.restrictions as Partial<AndroidRestrictions>)
+        : undefined;
+    const meta: AndroidDeviceMeta = {
+      device_owner_active: false,
+      hidden_packages_count: 0,
+      ...(initialPackages.length ? { android_packages: initialPackages } : {}),
+      ...(initialRestrictions ? { restrictions: initialRestrictions } : {}),
+    };
+    await db.upsertAndroidDevice(env.DB, udid, rawName || deviceName, deviceToken, meta);
+    await db.recordEvent(env.DB, 'enroll', udid, `Registered Android Device Owner '${rawName || deviceName}'`);
+    const saved = await db.getDevice(env.DB, udid);
+    const devRecord: DeviceRecord = saved || {
+      udid,
+      name: rawName || deviceName,
+      platform: 'android',
+      topic: '',
+      token_hex: deviceToken,
+      push_magic: '',
+      last_seen: Math.floor(Date.now() / 1000),
+      last_policy_hash: '',
+      last_base_hash: '',
+      installed_apps_json: '[]',
+      android_meta_json: JSON.stringify(meta),
+    };
+    return Response.json({
+      ok: true,
+      device: toSafeDevice(devRecord),
+      device_token: deviceToken,
+      provisioning_qr: buildAndroidProvisioningQr(devRecord, settings, host),
+      provisioning_qr_url: `/api/android/provisioning-qr/${encodeURIComponent(udid)}`,
+      setup_script_url: `/api/android/setup-script/${encodeURIComponent(udid)}`,
+      doh_url: `https://${host}/dns-query/${encodeURIComponent(udid)}`,
+      private_dns_host: resolvePrivateDnsHost(settings),
+    });
+  }
 
   if (platform.toLowerCase() === 'windows') {
     const ps1 = profiles.buildWindowsScript(settings, host, settings.anti_bypass_url_patterns);
@@ -512,6 +596,98 @@ async function handleEnrollDevice(request: Request, env: Env, host: string): Pro
       'content-disposition': `attachment; filename="no-escape-mdm-enroll-${label}.mobileconfig"`,
     },
   });
+}
+
+async function handleUpdateDevice(
+  request: Request,
+  env: Env,
+  deviceId: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, sessions, dev] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listSessions(env.DB),
+    db.getDevice(env.DB, deviceId),
+  ]);
+  if (!dev) return Response.json({ error: 'Device not found' }, { status: 404 });
+
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const isLocked = hasActiveLockedSessionForDevice(new Date(), settings, sessions, dev.udid, dev.platform);
+
+  if (dev.platform.toLowerCase() === 'android') {
+    const existingMeta = parseAndroidMeta(dev.android_meta_json);
+    const nextPackages = Array.isArray(body.android_packages)
+      ? Array.from(new Set(body.android_packages.map(String).map(normalizeAndroidPackage).filter(Boolean))).sort()
+      : existingMeta.android_packages;
+    const nextRestrictions =
+      body.restrictions && typeof body.restrictions === 'object' && !Array.isArray(body.restrictions)
+        ? { ...(existingMeta.restrictions || {}), ...(body.restrictions as Partial<AndroidRestrictions>) }
+        : existingMeta.restrictions;
+    const nextMeta: AndroidDeviceMeta = {
+      ...existingMeta,
+      ...(nextPackages !== undefined ? { android_packages: nextPackages } : {}),
+      ...(nextRestrictions !== undefined ? { restrictions: nextRestrictions } : {}),
+      ...(typeof body.poll_interval_seconds === 'number' && Number.isFinite(body.poll_interval_seconds)
+        ? { poll_interval_seconds: Math.max(15, Math.min(3600, Math.round(body.poll_interval_seconds))) }
+        : {}),
+    };
+
+    const check = verifyAndroidDeviceEditAllowed(
+      existingMeta,
+      nextMeta,
+      isLocked,
+      settings.append_only_mode,
+    );
+    if (!check.ok) {
+      return Response.json({ error: check.reason }, { status: check.status });
+    }
+    await db.updateAndroidDeviceMeta(env.DB, dev.udid, nextMeta);
+  }
+
+  if (typeof body.name === 'string' && body.name.trim()) {
+    await db.updateDeviceName(env.DB, dev.udid, body.name.trim());
+  }
+
+  const updated = await db.getDevice(env.DB, dev.udid);
+  await db.recordEvent(env.DB, 'device', dev.udid, `Updated device '${updated?.name || dev.udid}'`);
+  return Response.json({ ok: true, device: updated ? toSafeDevice(updated) : toSafeDevice(dev) });
+}
+
+async function handleDeleteDevice(
+  request: Request,
+  env: Env,
+  deviceId: string,
+): Promise<Response> {
+  const authErr = checkAuth(env, request);
+  if (authErr) return authErr;
+
+  const [settings, sessions, dev] = await Promise.all([
+    db.loadSettings(env.DB),
+    db.listSessions(env.DB),
+    db.getDevice(env.DB, deviceId),
+  ]);
+  if (!dev) return Response.json({ error: 'Device not found' }, { status: 404 });
+
+  if (settings.append_only_mode) {
+    return Response.json(
+      { error: 'Append-only mode is active; removing devices is disabled.' },
+      { status: 403 },
+    );
+  }
+
+  const isLocked = hasActiveLockedSessionForDevice(new Date(), settings, sessions, dev.udid, dev.platform);
+  if (isLocked) {
+    return Response.json(
+      { error: 'Cannot remove a device while a locked focus session is active.' },
+      { status: 423 },
+    );
+  }
+
+  await db.deleteDevice(env.DB, dev.udid);
+  await db.recordEvent(env.DB, 'device', dev.udid, `Removed device '${dev.name || dev.udid}'`);
+  return Response.json({ ok: true });
 }
 
 async function handleDiscoverApps(request: Request, env: Env, udid: string): Promise<Response> {
@@ -661,12 +837,34 @@ export default {
       });
     }
 
-    // 6. Control Plane REST API (CORS-enabled for embedded add-on hosts)
+    // 6. Control Plane & Android Device Owner REST API (CORS-enabled)
     if (path.startsWith('/api/')) {
       const apiRes = await (async (): Promise<Response | null> => {
         if (method === 'GET' && path === '/api/status') {
           return handleStatus(env, host);
         }
+
+        // Android Device Owner DPC endpoints (device bearer auth)
+        if (method === 'GET' && path === '/api/android/policy') {
+          return handleAndroidPolicy(request, env, host);
+        }
+        if (method === 'POST' && path === '/api/android/checkin') {
+          return handleAndroidCheckin(request, env);
+        }
+        // Android Enterprise provisioning endpoints (dashboard admin auth)
+        const androidQrMatch = /^\/api\/android\/provisioning-qr\/([^/]+)$/.exec(path);
+        if (androidQrMatch && method === 'GET') {
+          const authErr = checkAuth(env, request);
+          if (authErr) return authErr;
+          return handleAndroidProvisioningQr(env, host, decodeURIComponent(androidQrMatch[1]));
+        }
+        const androidScriptMatch = /^\/api\/android\/setup-script\/([^/]+)$/.exec(path);
+        if (androidScriptMatch && method === 'GET') {
+          const authErr = checkAuth(env, request);
+          if (authErr) return authErr;
+          return handleAndroidSetupScript(env, host, decodeURIComponent(androidScriptMatch[1]));
+        }
+
         if (method === 'POST' && path === '/api/sessions') {
           return handleCreateSession(request, env, host);
         }
@@ -692,6 +890,13 @@ export default {
         }
         if (method === 'POST' && (path === '/api/devices/enroll' || path === '/api/enroll/device')) {
           return handleEnrollDevice(request, env, host);
+        }
+        const devMatch = /^\/api\/devices\/([^/]+)$/.exec(path);
+        if (devMatch && method === 'PUT') {
+          return handleUpdateDevice(request, env, decodeURIComponent(devMatch[1]));
+        }
+        if (devMatch && method === 'DELETE') {
+          return handleDeleteDevice(request, env, decodeURIComponent(devMatch[1]));
         }
         const discMatch = /^\/api\/devices\/([^/]+)\/discover$/.exec(path);
         if (discMatch && method === 'POST') {

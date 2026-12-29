@@ -1,6 +1,6 @@
 # No Escape ($0 Self-Hosted on Cloudflare)
 
-An open-source, OS-level focus blocker across **iPhone, iPad, macOS, and Windows** that runs **100% on your own free Cloudflare account** — **no VPS, no Oracle VM, no Linux server, and no $40–$100/yr subscription**.
+An open-source, OS-level focus blocker across **iPhone, iPad, Android, macOS, and Windows** that runs **100% on your own free Cloudflare account** — **no VPS, no Oracle VM, no Linux server, and no $40–$100/yr subscription**.
 
 - **Visual Setup Guide:** **[no-escape.pages.dev](https://no-escape.pages.dev)** *(interactive walkthrough built in `site/`)*
 - **1-Click Browser Deploy (Path 1 — 2-Minute Quick Start, zero Apple certs):**
@@ -20,7 +20,7 @@ Start with **Path 1** if you want working blocks in 2 minutes without touching A
 
 ### Path 1 — 2-Minute Quick Start (Zero Apple Certs)
 
-Gives you **Encrypted DNS (DoH)**, **Cloudflare Zero Trust Gateway sync**, **macOS North Pole Security Santa sync**, and **Windows lockdown** immediately — no Apple Push Certificate or private CA required.
+Gives you **Encrypted DNS (DoH)**, **Cloudflare Zero Trust Gateway sync**, **Android Enterprise Device Owner (DPC)**, **macOS North Pole Security Santa sync**, and **Windows lockdown** immediately — no Apple Push Certificate or private CA required.
 
 - **Option A (Browser, 1 click):** Click [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/evan1liu/no-escape/tree/main/worker). Powered by [`worker/wrangler.toml`](worker/wrangler.toml), Cloudflare automatically provisions your D1 database (`DB`) and R2 bucket (`ASSETS`), and the Worker auto-bootstraps its D1 schema via `ensureSchema(env.DB)` on the first request.
 - **Option B (Terminal, 1 command):**
@@ -45,15 +45,15 @@ Adds your private MDM CA and free annual Apple Push Certificate (Cloudflare mTLS
 
 Run `./scripts/setup.sh --help` for all flags, or see [worker/README.md](worker/README.md) for how auto-bootstrap, DNS-only mode, `wrangler.jsonc` precedence, and manual `wrangler` steps work.
 
-Once deployed, open `https://no-escape.<your-subdomain>.workers.dev/`, create your Blocklists, click **Devices → Add Device** to download `.mobileconfig` / Windows `.ps1` profiles, and start your first Session. Follow [no-escape.pages.dev](https://no-escape.pages.dev) or [deploy/ENROLLMENT_GUIDE.md](deploy/ENROLLMENT_GUIDE.md) for the step-by-step device enrollment guide.
+Once deployed, open `https://no-escape.<your-subdomain>.workers.dev/`, create your Blocklists, click **Devices → Add Device** to enroll Android (Device Owner), download `.mobileconfig` profiles, or grab Windows `.ps1` scripts, and start your first Session. Follow [no-escape.pages.dev](https://no-escape.pages.dev) or [deploy/ENROLLMENT_GUIDE.md](deploy/ENROLLMENT_GUIDE.md) for the step-by-step device enrollment guide.
 
 ## Before You Start — What You’re Getting Yourself Into
 
 Read this honestly before enrolling your devices:
 
-1. **You are acting as your own Enterprise IT Admin (MDM).** Instead of an App Store app that relies on Screen Time (which iOS lets you toggle off in 5 seconds), No Escape installs Apple **Mobile Device Management (MDM)** + system-level **Encrypted DNS (DoH)** + macOS **North Pole Security Santa** (SIP-protected kernel app blocking).
+1. **You are acting as your own Enterprise IT Admin (MDM).** Instead of an App Store app that relies on Screen Time (which iOS lets you toggle off in 5 seconds), No Escape installs Apple **Mobile Device Management (MDM)** + **Android Enterprise Device Owner (DPC)** + system-level **Encrypted DNS (DoH)** + macOS **North Pole Security Santa** (SIP-protected kernel app blocking).
 2. **Start in Stage 1 (already far stronger than Opal / Freedom / Cold Turkey):**
-   - **Blocklists** are reusable collections of websites, browser URL paths (`youtube.com/shorts*`), iOS apps, and Mac desktop apps. You can freely edit any blocklist whenever no active locked session is enforcing it.
+   - **Blocklists** are reusable collections of websites, browser URL paths (`youtube.com/shorts*`), iOS apps, Android package IDs, and Mac desktop apps. You can freely edit any blocklist whenever no active locked session is enforcing it.
    - **Sessions** (instant, recurring schedule, or permanent 24/7) pick which blocklists to enforce. Once a **Locked** session is active, trying to stop it early or remove targets from its blocklists returns HTTP `423 Locked` until it finishes — adding new targets still works immediately.
    - In Stage 1, you still control your Cloudflare account and Mac admin password for emergencies.
 3. **Only enter Stage 2 (Zero-Backdoor Lockout) once you trust your setup:**
@@ -67,21 +67,22 @@ Read this honestly before enrolling your devices:
 5. **Honest Security Boundaries:**
    - **Personal iPhone/iPad (no Apple Business Manager):** Supervised Mode via free Apple Configurator removes all in-OS off-switches (no VPN creation, no clock change, no Settings erase, no disabling DoH). The physical ceiling without an LLC/ABM account is a ~45-minute USB DFU factory wipe.
    - **Native iOS YouTube/Instagram apps:** iOS sandboxing + TLS certificate pinning make blocking *only* Shorts or *only* Reels inside the official native apps impossible. Either block the native apps during focus sessions, or hide them and browse in iOS Safari with an MDM-forced Safari Web Extension.
-   - **Android support scope:** Full OS-level MDM enforcement currently targets macOS, iPhone, iPad, and Windows. Android is supported via **Private DNS (DoH)** pointed at your Cloudflare Gateway or Worker endpoint.
+   - **Android Device Owner (DPC) setup:** Full OS-level enforcement on Android uses **Android Enterprise Device Owner** (`com.noescape.dpc`), hiding blocked apps natively (`setApplicationHidden`), locking Private DNS, VPN, clock, safe boot, factory reset, and DPC uninstall. Zero-wipe setup via `adb shell dpm set-device-owner` requires temporarily removing Google/work accounts once (then signing right back in), or you can use 6-tap QR provisioning on a factory-reset phone — with **Private DNS / DoH** always available as a lightweight fallback.
    - **Developer laptops & AI agents:** On a machine where you can compile code, SSH to unrestricted cloud VMs, or prompt a coding agent with shell access, software-only friction can be subverted unless your network boundary (VM DNS/firewall + non-removable kernel network filter) also enforces the policy.
 
 ## Architecture (100% Cloudflare, Zero VM)
 
 ```text
-  iPhone / iPad (Supervised)       macOS (SIP + Santa)         Windows (HKLM Policy + Firewall)
-             │                              │                                │
-             ├──── Encrypted DoH DNS ───────┼─────────── Encrypted DoH ──────┤──▶ Cloudflare Gateway Free (Unlimited DNS)
-             ├──── Apple MDM + APNs ────────┤                                │          ▲ (1-min Cron API sync)
-             │                              ├── North Pole Santa Sync ───────┤          │
-             │                              └── Forced Local ML CRX3 ────────┘          │
-             ▼                                                                          │
-  Cloudflare Worker (worker/src/index.ts, *.workers.dev, $0) ───────────────────────────┘
+  iPhone / iPad (MDM)     Android (Device Owner DPC)    macOS (SIP + Santa)    Windows (HKLM + Firewall)
+          │                           │                          │                         │
+          ├───── Encrypted DoH/DoT ───┼──────────────────────────┼──── Encrypted DoH ──────┤──▶ Cloudflare Gateway Free
+          ├───── Apple MDM + APNs ────┼──────────────────────────┤                         │       ▲ (1-min Cron sync)
+          │                           ├── /api/android/* ────────┤── North Pole Santa ─────┤       │
+          │                           │   (60s Policy + Checkin) └── Forced Local ML CRX3 ─┘       │
+          ▼                           ▼                                                            │
+  Cloudflare Worker (worker/src/index.ts, *.workers.dev, $0) ──────────────────────────────────────┘
    ├─ D1 SQLite           Unified Sessions, Editable Blocklists, Enrolled Devices, MDM Queue
+   ├─ /api/android/*      Device Owner policy, check-in, 6-tap QR JSON & zero-wipe ADB setup script
    ├─ R2 Bucket           Self-hosted signed CRX3 on-device ML NSFW vision shield
    ├─ mTLS Binding        Native HTTP/2 mTLS APNs wakes directly to api.push.apple.com
    ├─ WebCrypto CMS       Verifies Apple Mdm-Signature headers & generates device .p12 in-Worker
@@ -96,6 +97,7 @@ Read this honestly before enrolling your devices:
 | Category | Why Traditional Apps Fail | How No Escape Hardens It |
 |---|---|---|
 | **iOS App Store blockers** *(Opal, Freedom iOS, One Sec)* | Rely on Screen Time or a user VPN — toggle off in Settings or delete the app in 5 seconds. | **Supervised Mode + Apple MDM + `com.apple.dnsSettings.managed` (`ProhibitDisablement=true`) + `blockedAppBundleIDs`** — removes the off-switch, hides apps natively, blocks VPN creation, locks clock, disables Settings erase. |
+| **Android Play Store blockers** *(AppBlock, StayFocused, Digital Wellbeing)* | Rely on Accessibility Services or a local VPN — force-stop, revoke Accessibility, or uninstall in seconds. | **Android Enterprise Device Owner (DPC)** via zero-wipe ADB (`dpm set-device-owner`) or 6-tap QR provisioning — hides apps natively (`setApplicationHidden`), locks Private DNS, VPN, clock, safe boot, factory reset, and blocks DPC uninstall. |
 | **Browser extensions** *(LeechBlock, StayFocusd)* | Open Incognito, remove extension, or switch browsers. | **OS-level DoH DNS** catches every app/browser, plus **MDM Browser Policies** force-install the local ML extension (`ExtensionInstallForcelist`), disable Incognito, and disable browser-internal DoH. |
 | **Mac blockers** *(Freedom Mac, SelfControl)* | Force-quit app, kill daemon, or edit `/etc/hosts`. | **North Pole Security Santa** runs on Apple EndpointSecurity as a **SIP-protected Non-Removable System Extension**. |
 | **SaaS blockers** *(Freedom, Cold Turkey)* | $40–$100/yr subscriptions, Cold Turkey skips iOS, or you log into your cloud panel to undo blocks. | **100% $0 self-hosted Cloudflare stack** with locked sessions and optional **`drand` timelocked** admin credentials. |
@@ -104,7 +106,7 @@ Read this honestly before enrolling your devices:
 
 - **[no-escape.pages.dev](https://no-escape.pages.dev)** — Interactive setup & device enrollment guide.
 - **[worker/README.md](worker/README.md)** — Cloudflare Workers deployment reference (1-click deploy, `./scripts/setup.sh`, auto-schema bootstrap, `--add-mdm`, Cloudflare Gateway, optional CRX3, and manual `wrangler` steps).
-- **[deploy/ENROLLMENT_GUIDE.md](deploy/ENROLLMENT_GUIDE.md)** — Full device enrollment walkthrough for macOS (zero wipe), Supervised iPhone & iPad (Apple Configurator), Windows (zero wipe), Android Private DNS, optional CRX3, and Stage 2 `drand` timelock.
+- **[deploy/ENROLLMENT_GUIDE.md](deploy/ENROLLMENT_GUIDE.md)** — Full device enrollment walkthrough for macOS (zero wipe), Supervised iPhone & iPad (Apple Configurator), Android Device Owner (zero-wipe ADB & 6-tap QR + Private DNS fallback), Windows (zero wipe), optional CRX3, and Stage 2 `drand` timelock.
 
 ## License
 

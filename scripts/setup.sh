@@ -51,7 +51,7 @@ Usage:
 
 Modes (choose one, or omit for an interactive menu):
   --quick, --dns-only   Path 1: Quick Start (2 min) — Encrypted DNS (DoH) +
-                        Cloudflare Gateway + Santa (Mac) + Windows lockdown.
+                        Cloudflare Gateway + Android Device Owner (DPC) + Santa (Mac) + Windows lockdown.
                         No Apple Push Certificate needed.
   --full                Path 2: Full Bulletproof — Everything in Quick Start
                         plus private MDM CA + Apple Push Certificate (APNs)
@@ -391,7 +391,7 @@ if [ -z "$MODE" ]; then
     exit 1
   else
     printf "Choose your setup path:\n"
-    printf "  1) Quick Start — 2 min (Encrypted DNS + Gateway + Santa + Windows)\n"
+    printf "  1) Quick Start — 2 min (Encrypted DNS + Gateway + Android DPC + Santa + Windows)\n"
     printf "  2) Full Bulletproof (adds Apple MDM for iPhone, iPad, and Mac)\n"
     printf "  3) Add Apple MDM to an existing Quick Start or 1-click deploy\n\n"
     printf "Select [1-3] (default 1): "
@@ -845,11 +845,12 @@ printf "  Santa Sync Base URL: %s/santa/\n" "${WORKER_URL:-https://<your-worker>
 printf "\nNext steps:\n"
 printf "  1. Open the Dashboard URL, go to Settings, and paste your ADMIN_TOKEN.\n"
 printf "  2. Point Encrypted DNS (DoH) on your devices to the DoH URL above (or your Cloudflare Gateway DoH URL).\n"
-printf "  3. For Windows PC lockdown: open Devices -> Add Device -> Windows PC to download your .ps1 script.\n"
+printf "  3. For Android Device Owner: open Devices -> Add Device -> Android (Device Owner) for zero-wipe ADB script or 6-tap QR.\n"
+printf "  4. For Windows PC lockdown: open Devices -> Add Device -> Windows PC to download your .ps1 script.\n"
 if [ "$MODE" = "quick" ]; then
-  printf "  4. Want iPhone, iPad, and Mac Apple MDM later? Run: ./scripts/setup.sh --add-mdm\n"
+  printf "  5. Want iPhone, iPad, and Mac Apple MDM later? Run: ./scripts/setup.sh --add-mdm\n"
 else
-  printf "  4. Enroll macOS / Supervised iPhone & iPad via Devices -> Add Device (see deploy/ENROLLMENT_GUIDE.md).\n"
+  printf "  5. Enroll macOS / Supervised iPhone & iPad via Devices -> Add Device (see deploy/ENROLLMENT_GUIDE.md).\n"
 fi
 printf "  Docs: https://no-escape.pages.dev | https://github.com/evan1liu/no-escape\n"
 printf "\n"

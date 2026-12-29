@@ -10,17 +10,20 @@
 				<span class="icon-chip" title="Apple">
 					<img src="/icons/apple.svg" alt="Apple" width="19" height="19" />
 				</span>
+				<span class="icon-chip" title="Android">
+					<img src="/icons/android.svg" alt="Android" width="19" height="19" />
+				</span>
 				<span class="icon-chip" title="Windows">
 					<img src="/icons/windows.svg" alt="Windows" width="18" height="18" />
 				</span>
 			</div>
 			<div class="node-title">Your Devices</div>
-			<div class="node-sub">Mac · iPhone · iPad · Windows</div>
+			<div class="node-sub">Mac · iPhone · Android · Windows</div>
 		</div>
 
 		<!-- Connector 1 -->
 		<div class="arch-arrow" aria-hidden="true">
-			<span class="arrow-label">MDM · Santa · DoH</span>
+			<span class="arrow-label">MDM · DPC · Santa · DoH</span>
 			<div class="arrow-line"></div>
 		</div>
 

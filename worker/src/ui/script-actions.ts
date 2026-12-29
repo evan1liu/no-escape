@@ -27,7 +27,8 @@ function renderSmLists() {
   document.getElementById('sm-allweb-box').textContent = smAllWeb ? '✓' : '';
   document.getElementById('sm-lists').innerHTML = (STATE.blocklists || []).map(b => {
     const on = smSelectedBlIds.has(b.id);
-    const cnt = b.domains.length + b.url_patterns.length + b.ios_bundle_ids.length + b.santa_rules.length;
+    const androidCnt = Array.isArray(b.android_packages) ? b.android_packages.length : 0;
+    const cnt = b.domains.length + b.url_patterns.length + b.ios_bundle_ids.length + androidCnt + b.santa_rules.length;
     return '<div class="check-row ' + (on ? 'checked' : '') + '" onclick="toggleSmBl(\'' + esc(b.id) + '\')">' +
       '<div><div style="font-weight:500;">' + esc(b.name) + '</div><div class="item-sub">' + cnt + ' targets</div></div>' +
       '<span class="check-box">' + (on ? '✓' : '') + '</span></div>';
@@ -136,7 +137,8 @@ async function addBlItem() {
   if (blSubTab === 'santa_rules') {
     patch.santa_rules = [...bl.santa_rules, { rule_type: selectedSantaType, identifier: val, custom_msg: '' }];
   } else {
-    patch[blSubTab] = [...bl[blSubTab], val];
+    const prev = Array.isArray(bl[blSubTab]) ? bl[blSubTab] : [];
+    patch[blSubTab] = [...prev, val];
   }
   await api('/api/blocklists/' + encodeURIComponent(bl.id), 'PUT', patch);
   inp.value = '';
@@ -152,10 +154,20 @@ async function quickAddIos(bundleId) {
   await refresh();
 }
 
+async function quickAddAndroid(pkg) {
+  const bl = STATE.blocklists.find(b => b.id === selectedBlId);
+  if (!bl) return;
+  const prev = Array.isArray(bl.android_packages) ? bl.android_packages : [];
+  if (prev.includes(pkg)) return;
+  await api('/api/blocklists/' + encodeURIComponent(bl.id), 'PUT', { android_packages: [...prev, pkg] });
+  toast('Added ' + pkg);
+  await refresh();
+}
+
 async function removeBlItem(field, idx) {
   const bl = STATE.blocklists.find(b => b.id === selectedBlId);
   if (!bl) return;
-  const copy = [...bl[field]];
+  const copy = [...(bl[field] || [])];
   copy.splice(idx, 1);
   const patch = {};
   patch[field] = copy;
@@ -174,15 +186,108 @@ async function deleteCurrentBlocklist() {
 
 function openEnrollModal() {
   document.getElementById('em-name').value = '';
+  const resBox = document.getElementById('em-android-result');
+  if (resBox) {
+    resBox.style.display = 'none';
+    resBox.innerHTML = '';
+  }
+  lastAndroidEnroll = null;
   updateEnrollNote();
   openModal('modal-enroll');
 }
 
+function renderAndroidEnrollResult(data) {
+  const box = document.getElementById('em-android-result');
+  if (!box) return;
+  lastAndroidEnroll = data;
+  const devId = data.device.udid;
+  const qrJson = JSON.stringify(data.provisioning_qr, null, 2);
+  const host = (STATE && STATE.server_hostname) || location.host;
+  const serverUrl = 'https://' + host;
+  const adbSnippet =
+    'adb install -r no-escape-dpc-release.apk\n' +
+    'adb shell dpm set-device-owner com.noescape.dpc/.NoEscapeDeviceAdminReceiver\n' +
+    'adb shell am broadcast -a com.noescape.dpc.CONFIGURE --es server_url "' + serverUrl + '" --es device_token "' + data.device_token + '" -p com.noescape.dpc';
+
+  box.style.display = 'flex';
+  box.innerHTML =
+    '<div class="android-path-card">' +
+      '<div class="android-path-head"><strong>Path A — Zero Wipe via ADB</strong>' +
+        '<div style="display:flex;gap:8px;">' +
+          '<button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" data-copy="' + esc(adbSnippet) + '" onclick="copyFromAttr(this, \'Copied ADB commands\')">Copy ADB</button>' +
+          '<button type="button" class="btn-primary" style="padding:5px 10px;font-size:12px;" onclick="downloadAndroidSetupScript(\'' + esc(devId) + '\')">Download Script (.sh)</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="item-sub">Remove Google/work accounts temporarily in Settings → Accounts, run the downloaded script over USB, then sign right back in.</div>' +
+      '<pre class="code-block">' + esc(adbSnippet) + '</pre>' +
+    '</div>' +
+    '<div class="android-path-card">' +
+      '<div class="android-path-head"><strong>Path B — Factory Reset 6-Tap QR Provisioning</strong>' +
+        '<button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" data-copy="' + esc(qrJson) + '" onclick="copyFromAttr(this, \'Copied provisioning JSON\')">Copy JSON</button>' +
+      '</div>' +
+      '<div class="item-sub">On a factory-reset Android welcome screen, tap 6 times to open the QR scanner and scan a QR generated from this payload:</div>' +
+      '<pre class="code-block">' + esc(qrJson) + '</pre>' +
+    '</div>' +
+    '<div class="android-path-card">' +
+      '<div class="android-path-head"><strong>Fallback — Private DNS / DoH</strong>' +
+        '<button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" data-copy="' + esc(data.private_dns_host || data.doh_url) + '" onclick="copyFromAttr(this, \'Copied DNS endpoint\')">Copy</button>' +
+      '</div>' +
+      '<div class="item-sub">DoH URL: <code>' + esc(data.doh_url) + '</code>' +
+        (data.private_dns_host ? '<br/>Private DNS hostname: <code>' + esc(data.private_dns_host) + '</code>' : '') +
+      '</div>' +
+    '</div>';
+}
+
+async function downloadAndroidSetupScript(deviceId) {
+  const headers = {};
+  const tok = getToken();
+  if (tok) headers['x-no-escape-token'] = tok;
+  const r = await fetch('/api/android/setup-script/' + encodeURIComponent(deviceId), { headers });
+  if (!r.ok) {
+    const raw = await r.text();
+    return toast(raw || ('Download failed (HTTP ' + r.status + ')'), true);
+  }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'no-escape-android-setup-' + deviceId + '.sh';
+  a.click();
+  toast('Android setup script downloaded');
+}
+
+async function loadAndroidQr(deviceId) {
+  const data = await api('/api/android/provisioning-qr/' + encodeURIComponent(deviceId));
+  const pretty = JSON.stringify(data, null, 2);
+  const pre = document.getElementById('android-qr-preview');
+  if (pre) {
+    pre.textContent = pretty;
+    pre.style.display = 'block';
+  }
+  await copyText(pretty, 'Copied provisioning QR JSON');
+}
+
+async function deleteDevice(deviceId) {
+  await api('/api/devices/' + encodeURIComponent(deviceId), 'DELETE');
+  selectedDevUdid = null;
+  toast('Device removed');
+  await refresh();
+}
+
 async function submitEnroll() {
-  const name = document.getElementById('em-name').value.trim() || 'device';
+  const name = document.getElementById('em-name').value.trim() || (enrollPlat === 'android' ? 'android-phone' : 'device');
   const headers = { 'content-type': 'application/json' };
   const tok = getToken();
   if (tok) headers['x-no-escape-token'] = tok;
+
+  if (enrollPlat === 'android') {
+    const data = await api('/api/devices/enroll', 'POST', { device_name: name, platform: 'android' });
+    selectedDevUdid = data.device.udid;
+    renderAndroidEnrollResult(data);
+    toast('Android device registered');
+    await refresh();
+    return;
+  }
+
   const r = await fetch('/api/devices/enroll', {
     method: 'POST', headers, body: JSON.stringify({ device_name: name, platform: enrollPlat })
   });

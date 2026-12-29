@@ -4,10 +4,10 @@
 	import Icon from './Icon.svelte';
 
 	type PathMode = 'quick' | 'mdm';
-	type DeviceTab = 'mac' | 'ios' | 'windows' | 'stage2';
+	type DeviceTab = 'mac' | 'ios' | 'android' | 'windows' | 'stage2';
 
 	const VALID_PATHS: PathMode[] = ['quick', 'mdm'];
-	const VALID_DEVICES: DeviceTab[] = ['mac', 'ios', 'windows', 'stage2'];
+	const VALID_DEVICES: DeviceTab[] = ['mac', 'ios', 'android', 'windows', 'stage2'];
 
 	const DEPLOY_URL =
 		'https://deploy.workers.cloudflare.com/?url=https://github.com/evan1liu/no-escape/tree/main/worker';
@@ -67,7 +67,7 @@
 				onclick={() => selectPath('quick')}
 			>
 				<span class="seg-label">2-Minute Quick Start</span>
-				<span class="seg-meta">DNS, Santa, Windows</span>
+				<span class="seg-meta">DNS, Android, Santa, Windows</span>
 			</button>
 			<button
 				type="button"
@@ -177,6 +177,17 @@
 				<img src="/icons/apple.svg" alt="" class="tab-img" />
 				<span>iPhone &amp; iPad</span>
 				<span class="tab-time tabular">~45m</span>
+			</button>
+			<button
+				type="button"
+				role="tab"
+				aria-selected={activeDevice === 'android'}
+				class={['tab-btn', { active: activeDevice === 'android' }]}
+				onclick={() => selectDevice('android')}
+			>
+				<img src="/icons/android.svg" alt="" class="tab-img" />
+				<span>Android</span>
+				<span class="tab-time tabular">~5m</span>
 			</button>
 			<button
 				type="button"
@@ -310,6 +321,60 @@
 						<div class="step-body">
 							<p class="step-text">
 								Confirm <code>Cannot Be Removed</code> under <strong>Settings → VPN &amp; Device Management</strong>.
+							</p>
+						</div>
+					</li>
+				</ol>
+			{:else if activeDevice === 'android'}
+				<div class="panel-header">
+					<h4 class="panel-title">Android — Device Owner DPC (<span class="tabular">~5 min</span>)</h4>
+					<p class="panel-lead">
+						Native OS app hiding, non-removable DPC, and locked Private DNS, VPN, clock, safe boot &amp; factory reset.
+					</p>
+				</div>
+
+				<div class="inset-note">
+					<span class="note-icon info"><Icon name="info" size={16} /></span>
+					<p class="note-text">
+						<strong>Zero Apple certs needed:</strong> Works right after Quick Start via Zero-Wipe ADB or Factory 6-Tap QR provisioning.
+					</p>
+				</div>
+
+				<ol class="step-list">
+					<li class="step-row">
+						<span class="step-num tabular">1</span>
+						<div class="step-body">
+							<p class="step-text">
+								In your dashboard, open <strong>Devices → Add Device → Android (Device Owner)</strong> to register your phone and download your pre-filled setup script.
+							</p>
+						</div>
+					</li>
+					<li class="step-row">
+						<span class="step-num tabular">2</span>
+						<div class="step-body">
+							<p class="step-text">
+								<strong>Path A (Zero Wipe via ADB):</strong> Temporarily remove Google/work accounts in <strong>Settings → Accounts</strong>, plug in USB, and run the script (then sign right back in):
+							</p>
+							<CopyCommand
+								command="adb shell dpm set-device-owner com.noescape.dpc/.NoEscapeDeviceAdminReceiver"
+								variant="inset"
+								ariaLabel="Copy Android Device Owner ADB command"
+							/>
+						</div>
+					</li>
+					<li class="step-row">
+						<span class="step-num tabular">3</span>
+						<div class="step-body">
+							<p class="step-text">
+								<strong>Path B (Factory Reset 6-Tap QR):</strong> Tap the Android welcome screen 6 times and scan the QR generated from <code>/api/android/provisioning-qr/:deviceId</code>.
+							</p>
+						</div>
+					</li>
+					<li class="step-row">
+						<span class="step-num tabular">4</span>
+						<div class="step-body">
+							<p class="step-text">
+								<strong>Fallback (Private DNS / DoH):</strong> Point <strong>Settings → Network → Private DNS</strong> to your Cloudflare Gateway hostname if you only need encrypted DNS blocking.
 							</p>
 						</div>
 					</li>
@@ -486,7 +551,7 @@
 
 	.device-tabs {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 4px;
 		background: var(--surface);
 		border: 1px solid var(--hairline);

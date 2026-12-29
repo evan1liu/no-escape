@@ -86,7 +86,7 @@ export const UI_VIEWS = String.raw`<div class="app">
             <div class="row-list" id="blocklists-master"></div>
           </div>
           <div class="detail-pane" id="blocklist-detail">
-            <div class="empty">Select a blocklist to view or edit its sites, URL paths, iOS apps, and Mac apps.</div>
+            <div class="empty">Select a blocklist to view or edit its sites, URL paths, iOS apps, Android apps, and Mac apps.</div>
           </div>
         </div>
       </section>

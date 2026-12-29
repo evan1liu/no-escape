@@ -30,6 +30,9 @@ export function createMockD1() {
       indexes.add(createIndexMatch[1]);
       return { results: [] as Record<string, unknown>[], success: true };
     }
+    if (/^ALTER TABLE \w+ ADD COLUMN/i.test(norm)) {
+      return { results: [] as Record<string, unknown>[], success: true };
+    }
 
     if (/^SELECT key, value FROM settings/i.test(norm)) {
       requireTable('settings');
@@ -63,9 +66,10 @@ export function createMockD1() {
         domains_json: params[3],
         url_patterns_json: params[4],
         ios_bundle_ids_json: params[5],
-        santa_rules_json: params[6],
-        created_at: params[7],
-        updated_at: params[8],
+        android_packages_json: params[6],
+        santa_rules_json: params[7],
+        created_at: params[8],
+        updated_at: params[9],
       };
       blocklists.set(String(params[0]), row);
       return { results: [], success: true };
@@ -130,6 +134,40 @@ export function createMockD1() {
       const row = devices.get(String(params[0]));
       return { results: row ? [row] : [], success: true };
     }
+    if (/^SELECT .* FROM devices WHERE token_hex = \? AND LOWER\(platform\) = 'android'/i.test(norm)) {
+      requireTable('devices');
+      const tok = String(params[0]);
+      const found = Array.from(devices.values()).find(
+        (d) => String(d.token_hex) === tok && String(d.platform || '').toLowerCase() === 'android',
+      );
+      return { results: found ? [found] : [], success: true };
+    }
+    if (/^INSERT INTO devices \(udid, name, platform, token_hex, last_seen, android_meta_json\)/i.test(norm)) {
+      requireTable('devices');
+      const udid = String(params[0]);
+      const prev = devices.get(udid) || {
+        udid,
+        name: '',
+        platform: 'android',
+        topic: '',
+        token_hex: '',
+        push_magic: '',
+        last_seen: 0,
+        last_policy_hash: '',
+        last_base_hash: '',
+        installed_apps_json: '[]',
+        android_meta_json: '{}',
+      };
+      devices.set(udid, {
+        ...prev,
+        name: String(params[1]) !== '' ? params[1] : prev.name,
+        platform: 'android',
+        token_hex: String(params[2]) !== '' ? params[2] : prev.token_hex,
+        last_seen: params[3],
+        android_meta_json: params[4],
+      });
+      return { results: [], success: true };
+    }
     if (/^INSERT INTO devices \(udid, name, platform, topic, last_seen\)/i.test(norm)) {
       requireTable('devices');
       const udid = String(params[0]);
@@ -144,6 +182,7 @@ export function createMockD1() {
         last_policy_hash: '',
         last_base_hash: '',
         installed_apps_json: '[]',
+        android_meta_json: '{}',
       };
       devices.set(udid, {
         ...prev,
@@ -152,6 +191,32 @@ export function createMockD1() {
         topic: String(params[3]) !== '' ? params[3] : prev.topic,
         last_seen: params[4],
       });
+      return { results: [], success: true };
+    }
+    if (/^UPDATE devices SET android_meta_json = \?, last_seen = \? WHERE udid = \?/i.test(norm)) {
+      requireTable('devices');
+      const row = devices.get(String(params[2]));
+      if (row) {
+        row.android_meta_json = params[0];
+        row.last_seen = params[1];
+      }
+      return { results: [], success: true };
+    }
+    if (/^UPDATE devices SET android_meta_json = \? WHERE udid = \?/i.test(norm)) {
+      requireTable('devices');
+      const row = devices.get(String(params[1]));
+      if (row) row.android_meta_json = params[0];
+      return { results: [], success: true };
+    }
+    if (/^UPDATE devices SET name = \? WHERE udid = \?/i.test(norm)) {
+      requireTable('devices');
+      const row = devices.get(String(params[1]));
+      if (row) row.name = params[0];
+      return { results: [], success: true };
+    }
+    if (/^DELETE FROM devices WHERE udid = \?/i.test(norm)) {
+      requireTable('devices');
+      devices.delete(String(params[0]));
       return { results: [], success: true };
     }
     if (/^UPDATE devices SET last_policy_hash = \? WHERE udid = \?/i.test(norm)) {

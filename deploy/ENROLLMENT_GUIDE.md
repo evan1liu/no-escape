@@ -10,9 +10,10 @@ Your private Cloudflare Worker (`https://no-escape.<your-subdomain>.workers.dev`
 
 1. **Scheduled Encrypted DoH DNS** (`/dns-query/{device}` or **Cloudflare Zero Trust Gateway Free**): Enforces recurring, instant, and permanent focus sessions in your IANA timezone, blocks Apple Private Relay + browser DoH canaries, clamps scheduled-domain TTLs to **30s**, and always preserves Apple APNs/MDM infrastructure during full-internet blackout windows.
 2. **Native Apple MDM Server** (`/mdm/checkin`, `/mdm/connect` + native Cloudflare mTLS APNs HTTP/2 Push): Dynamically pushes and removes `blockedAppBundleIDs` on Supervised iPhone & iPad so distracting apps vanish during focus sessions and return afterward with logins/data intact.
-3. **Open-Source Santa Sync Server** (`/santa/*`): Syncs every 60 seconds with free **North Pole Security Santa** on macOS (locked via MDM `NonRemovableSystemExtensions` so even `sudo` cannot kill or unload it) to block desktop apps while keeping dev tools working.
-4. **Optional On-Device ML NSFW Browser Shield** (`/ext/updates.xml`, `/ext/no-escape-shield.crx` from R2): Self-hosted signed CRX3 Chrome/Brave/Edge extension running TFJS WASM MobileNetV2Mid locally with zero cloud image uploads, force-installed via MDM/Group Policy.
-5. **Tighten-Only / Append-Only Control Plane** (`/` & `/api/*`): Create reusable **Blocklists** and start instant, recurring, or permanent **Sessions**. Active locked sessions return HTTP `423 Locked` if you try to stop them early or loosen targets; adding new targets still takes effect immediately.
+3. **Android Enterprise Device Owner API** (`/api/android/policy`, `/api/android/checkin`, `/api/android/provisioning-qr/:deviceId`, `/api/android/setup-script/:deviceId`): Native Android Device Owner DPC (`com.noescape.dpc`) polls policy every 60 seconds to hide blocked apps (`setApplicationHidden`) and lock Private DNS, VPN, date/time, safe boot, factory reset, unknown sources, and DPC uninstall.
+4. **Open-Source Santa Sync Server** (`/santa/*`): Syncs every 60 seconds with free **North Pole Security Santa** on macOS (locked via MDM `NonRemovableSystemExtensions` so even `sudo` cannot kill or unload it) to block desktop apps while keeping dev tools working.
+5. **Optional On-Device ML NSFW Browser Shield** (`/ext/updates.xml`, `/ext/no-escape-shield.crx` from R2): Self-hosted signed CRX3 Chrome/Brave/Edge extension running TFJS WASM MobileNetV2Mid locally with zero cloud image uploads, force-installed via MDM/Group Policy.
+6. **Tighten-Only / Append-Only Control Plane** (`/` & `/api/*`): Create reusable **Blocklists** and start instant, recurring, or permanent **Sessions**. Active locked sessions return HTTP `423 Locked` if you try to stop them early or loosen targets; adding new targets still takes effect immediately.
 
 ---
 
@@ -22,7 +23,7 @@ Your private Cloudflare Worker (`https://no-escape.<your-subdomain>.workers.dev`
 
 Pick the starting path that matches what you need today (full details in [worker/README.md](../worker/README.md)):
 
-- **Path 1 — 2-Minute Quick Start (Zero Apple Certs):** Click [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/evan1liu/no-escape/tree/main/worker) or run `./scripts/setup.sh --quick` (`--dns-only`). Provisions D1 + R2, auto-bootstraps the D1 schema via `ensureSchema(env.DB)` on first request, and immediately enables Encrypted DoH DNS, Cloudflare Gateway sync, macOS Santa sync, and Windows lockdown.
+- **Path 1 — 2-Minute Quick Start (Zero Apple Certs):** Click [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/evan1liu/no-escape/tree/main/worker) or run `./scripts/setup.sh --quick` (`--dns-only`). Provisions D1 + R2, auto-bootstraps the D1 schema via `ensureSchema(env.DB)` on first request, and immediately enables Encrypted DoH DNS, Cloudflare Gateway sync, Android Device Owner (DPC), macOS Santa sync, and Windows lockdown.
 - **Path 2 — Full Bulletproof Apple MDM:** Run `./scripts/setup.sh` (interactive menu) or `./scripts/setup.sh --full` for a fresh install — or run `./scripts/setup.sh --add-mdm` to upgrade an existing 1-click browser deploy or Quick Start Worker without clobbering existing resource IDs. This generates your private MDM CA (`pki/ca.crt` + `pki/ca.key`), walks through the free annual Apple Push Certificate ([mdmcert.download](https://mdmcert.download) + [identity.apple.com/pushcert](https://identity.apple.com/pushcert/)), uploads the mTLS cert + secrets, and redeploys.
 - **Recommended for 3+ devices:** Connect **Cloudflare Zero Trust Gateway Free** in **Settings** (and optionally bind Gateway API secrets) for unlimited daily DNS queries + built-in Adult Themes filtering so heavy DoH traffic never hits Workers Free's 100k requests/day cap.
 
@@ -105,11 +106,38 @@ Apple intentionally blocks websites, downloaded profiles, and App Store apps fro
 2. Set Windows Encrypted DNS (DoH) to your Cloudflare Zero Trust Gateway DoH URL (recommended for unlimited daily queries) or `https://no-escape.<your-subdomain>.workers.dev/dns-query/windows`.
 3. For Stage 2 hardening, switch your daily login to a Standard (non-Admin) account and timelock the Administrator password.
 
-> **Android (Encrypted DNS):** Full OS-level MDM enforcement currently covers macOS, iPhone, iPad, and Windows. On Android, enable **Settings → Network & internet → Private DNS** and point it to your Cloudflare Zero Trust Gateway hostname (`<id>.cloudflare-gateway.com`) or configure your Gateway/Worker DoH endpoint for encrypted DNS domain blocking.
+---
+
+## Step 5: Android — Enterprise Device Owner (DPC) (~5 min)
+
+> **Works immediately on Path 1 (Quick Start):** Android Device Owner requires **zero Apple certificates** and runs directly against your Cloudflare Worker's `/api/android/*` endpoints.
+
+In your No Escape dashboard, open **Devices → Add Device**, choose **Android (Device Owner)**, enter a device name (e.g. `pixel-9`), and click **Register Android Device**. Then choose one of the three setup paths:
+
+### Path A — Zero Wipe via ADB (~5 min, Recommended)
+
+1. On your Android device, enable **Developer Options** and **USB Debugging**, then temporarily remove all Google and work accounts under **Settings → Accounts** *(Android requires zero accounts on the device to grant Device Owner without a factory reset; you can sign right back into all accounts in Step 3)*.
+2. Connect your phone via USB, click **Download Setup Script (.sh)** in your dashboard (served from `/api/android/setup-script/:deviceId`), and run it:
+   ```bash
+   chmod +x no-escape-android-setup-<device-id>.sh
+   ./no-escape-android-setup-<device-id>.sh
+   ```
+   The script installs `no-escape-dpc-release.apk`, runs `adb shell dpm set-device-owner com.noescape.dpc/.NoEscapeDeviceAdminReceiver`, and configures your Worker URL and device bearer token via `adb shell am broadcast -a com.noescape.dpc.CONFIGURE --es server_url ... --es device_token ...`.
+3. Sign back into your Google and work accounts in **Settings → Accounts**. Your Android device will immediately check in (`POST /api/android/checkin`) and show **Device Owner: Active** in the dashboard.
+
+### Path B — Factory Reset 6-Tap QR Provisioning (~10 min)
+
+1. On a freshly factory-reset Android phone, tap the **Welcome** screen **6 times** to launch Android Enterprise QR provisioning.
+2. In your No Escape dashboard, open your Android device and copy the JSON payload from `GET /api/android/provisioning-qr/:deviceId` (or encode it into a QR code).
+3. Scan the QR code. Android downloads `no-escape-dpc-release.apk`, grants Device Owner automatically, and passes `server_url` + `device_token` in `PROVISIONING_ADMIN_EXTRAS_BUNDLE`.
+
+### Fallback — Private DNS / DoH (~1 min, No ADB Required)
+
+If you only want encrypted DNS domain blocking without Device Owner app hiding, open **Settings → Network & internet → Private DNS** and set **Private DNS provider hostname** to your Cloudflare Zero Trust Gateway hostname (`<id>.cloudflare-gateway.com`), or configure your Worker DoH URL (`https://<worker-host>/dns-query/<device-id>`).
 
 ---
 
-## Step 5 (Optional): Self-Hosted Local ML NSFW Browser Shield (CRX3)
+## Step 6 (Optional): Self-Hosted Local ML NSFW Browser Shield (CRX3)
 
 > **Completely optional:** No Escape works out of the box without building a CRX3. Built-in iOS/Safari adult filters, SafeSearch, No-Incognito, and Cloudflare Zero Trust Gateway's Adult Themes filter require zero extension packaging.
 
@@ -134,7 +162,7 @@ If you also want the forced on-device TFJS WASM image/video NSFW shield in Chrom
 
 ---
 
-## Step 6 (Optional Stage 2): Zero-Backdoor `drand` Timelock
+## Step 7 (Optional Stage 2): Zero-Backdoor `drand` Timelock
 
 Only enter Stage 2 after testing Stage 1 cleanly for at least a week. Once sealed, **nobody — including you — can decrypt your recovery files until the target `drand` Quicknet round arrives**.
 

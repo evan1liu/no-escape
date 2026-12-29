@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS blocklists (
   domains_json TEXT NOT NULL DEFAULT '[]',
   url_patterns_json TEXT NOT NULL DEFAULT '[]',
   ios_bundle_ids_json TEXT NOT NULL DEFAULT '[]',
+  android_packages_json TEXT NOT NULL DEFAULT '[]',
   santa_rules_json TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0
@@ -38,7 +39,8 @@ CREATE TABLE IF NOT EXISTS devices (
   last_seen INTEGER NOT NULL DEFAULT 0,
   last_policy_hash TEXT NOT NULL DEFAULT '',
   last_base_hash TEXT NOT NULL DEFAULT '',
-  installed_apps_json TEXT NOT NULL DEFAULT '[]'
+  installed_apps_json TEXT NOT NULL DEFAULT '[]',
+  android_meta_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS mdm_commands (

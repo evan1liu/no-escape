@@ -26,6 +26,7 @@ export interface Blocklist {
   domains: string[];
   url_patterns: string[];
   ios_bundle_ids: string[];
+  android_packages: string[];
   santa_rules: SantaRuleSpec[];
   created_at: number;
   updated_at: number;
@@ -51,10 +52,48 @@ export interface Session {
   updated_at: number;
 }
 
+export interface AndroidRestrictions {
+  disallow_config_private_dns: boolean;
+  disallow_config_vpn: boolean;
+  disallow_config_date_time: boolean;
+  disallow_safe_boot: boolean;
+  disallow_factory_reset: boolean;
+  disallow_uninstall_dpc: boolean;
+  disallow_install_unknown_sources: boolean;
+  disallow_debugging_features: boolean;
+}
+
+export interface AndroidDeviceMeta {
+  dpc_version?: string;
+  device_owner_active?: boolean;
+  hidden_packages_count?: number;
+  private_dns_mode?: string;
+  android_sdk?: number;
+  last_checkin_at?: number; // unix ms
+  android_packages?: string[];
+  restrictions?: Partial<AndroidRestrictions>;
+  poll_interval_seconds?: number;
+}
+
+export interface AndroidPolicyResponse {
+  version: 1;
+  device_id: string;
+  server_host: string;
+  locked: boolean;
+  active_sessions: Array<{ id: string; name: string; ends_at: number | null }>;
+  blocked_packages: string[];
+  blocked_domains: string[];
+  private_dns_host: string | null;
+  doh_url: string;
+  restrictions: AndroidRestrictions;
+  poll_interval_seconds: number;
+  updated_at: number;
+}
+
 export interface DeviceRecord {
   udid: string;
   name: string;
-  platform: string; // macOS | iOS | iPadOS | Windows
+  platform: string; // macOS | iOS | iPadOS | Windows | android
   topic: string;
   token_hex: string;
   push_magic: string;
@@ -62,6 +101,7 @@ export interface DeviceRecord {
   last_policy_hash: string;
   last_base_hash: string;
   installed_apps_json: string;
+  android_meta_json?: string;
 }
 
 export interface MdmCommandRecord {
@@ -98,6 +138,8 @@ export interface AppSettings {
   upstream_doh: string;
   upstream_doh_fallback: string;
   gateway_doh_url: string;
+  android_private_dns_host: string;
+  android_apk_url: string;
   scheduled_domain_ttl_secs: number;
   append_only_mode: boolean;
   adult_shield_enabled: boolean;
@@ -115,6 +157,7 @@ export interface AppSettings {
   anti_bypass_domains: string[];
   anti_bypass_url_patterns: string[];
   anti_bypass_ios_bundles: string[];
+  anti_bypass_android_packages: string[];
   anti_bypass_santa_rules: SantaRuleSpec[];
   managed_app_feeds: ManagedAppFeed[];
   managed_app_feeds_checked_at: number;
@@ -128,6 +171,7 @@ export interface ActiveSessionInfo {
   all_websites: boolean;
   blocklist_ids: string[];
   ends_at_iso: string | null;
+  ends_at_ms: number | null;
   remaining_minutes: number | null;
 }
 
@@ -150,12 +194,14 @@ export interface EffectiveState {
   blocked_domains: string[];
   blocked_url_patterns: string[];
   blocked_ios_bundle_ids: string[];
+  blocked_android_packages: string[];
   blocked_santa_rules: SantaRuleSpec[];
   all_scheduled_domains: string[];
   infra_allow_domains: string[];
   next_transition_local: string | null;
   next_transition_in_minutes: number | null;
   ios_policy_hash: string;
+  android_policy_hash: string;
   santa_policy_hash: string;
   overall_policy_hash: string;
 }

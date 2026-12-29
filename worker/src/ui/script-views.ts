@@ -43,9 +43,11 @@ function renderSessions() {
     kicker.className = 'hero-kicker free';
     headline.textContent = 'No active blocks right now';
   }
+  const androidCnt = (eff.blocked_android_packages || []).length;
   const metaParts = [
     eff.all_websites_blocked ? 'All websites blocked' : (eff.blocked_domains.length + ' websites blocked'),
     eff.blocked_ios_bundle_ids.length + ' iOS apps',
+    androidCnt + ' Android apps',
     eff.blocked_santa_rules.length + ' Mac apps',
     eff.next_transition_local ? ('Next change ' + eff.next_transition_local) : eff.local_time_str
   ];
@@ -105,7 +107,8 @@ function renderBlocklists() {
   }
 
   master.innerHTML = STATE.blocklists.map(b => {
-    const total = b.domains.length + b.url_patterns.length + b.ios_bundle_ids.length + b.santa_rules.length;
+    const androidPkgs = Array.isArray(b.android_packages) ? b.android_packages : [];
+    const total = b.domains.length + b.url_patterns.length + b.ios_bundle_ids.length + androidPkgs.length + b.santa_rules.length;
     const isLocked = lockedSet.has(b.id);
     return '<div class="row-item ' + (b.id === selectedBlId ? 'selected' : '') + '" onclick="selectBlocklist(\'' + esc(b.id) + '\')">' +
       '<div class="row-main">' +
@@ -117,6 +120,7 @@ function renderBlocklists() {
 
   const bl = STATE.blocklists.find(b => b.id === selectedBlId);
   if (!bl) return;
+  const androidPkgs = Array.isArray(bl.android_packages) ? bl.android_packages : [];
   const isLocked = lockedSet.has(bl.id) || STATE.settings.append_only_mode;
   const detail = document.getElementById('blocklist-detail');
 
@@ -148,7 +152,8 @@ function renderBlocklists() {
   } else if (blSubTab === 'ios_bundle_ids') {
     const discovered = [];
     for (const dev of STATE.devices) {
-      if (dev.platform !== 'macOS' && Array.isArray(dev.installed_apps)) {
+      const p = String(dev.platform || '').toLowerCase();
+      if ((p === 'ios' || p === 'ipados') && Array.isArray(dev.installed_apps)) {
         for (const a of dev.installed_apps) {
           if (a.identifier && !bl.ios_bundle_ids.includes(a.identifier) && !discovered.some(x => x.identifier === a.identifier)) {
             discovered.push(a);
@@ -172,6 +177,32 @@ function renderBlocklists() {
           '<div class="item-row"><div><div style="font-size:13px;font-weight:500;">' + esc(a.name || a.identifier) + '</div><div class="item-sub">' + esc(a.identifier) + '</div></div>' +
           '<button class="btn-ghost" style="padding:5px 10px;font-size:12px;" onclick="quickAddIos(\'' + esc(a.identifier) + '\')">Add</button></div>'
         ).join('') + '</div></details>' : '');
+  } else if (blSubTab === 'android_packages') {
+    const pkgSet = new Set(androidPkgs);
+    tabContent =
+      '<div class="add-bar">' +
+        '<input id="bl-add-input" class="input" placeholder="Add Android Package ID (e.g. com.zhiliaoapp.musically)" onkeydown="if(event.key===\'Enter\')addBlItem()" />' +
+        '<button class="btn-ghost" onclick="addBlItem()">Add</button>' +
+      '</div>' +
+      '<div class="field" style="gap:6px;">' +
+        '<label>1-Click Social &amp; Video Presets</label>' +
+        '<div class="chip-row">' +
+          ANDROID_PRESETS.map(p => {
+            const added = pkgSet.has(p.pkg);
+            return '<button type="button" class="chip ' + (added ? 'active' : '') + '" ' +
+              (added ? 'disabled title="Already in blocklist"' : '') +
+              ' onclick="quickAddAndroid(\'' + esc(p.pkg) + '\')">' + (added ? '✓ ' : '+ ') + esc(p.label) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="item-rows">' +
+        (androidPkgs.length ? androidPkgs.map((pkg, i) => {
+          const preset = ANDROID_PRESETS.find(p => p.pkg === pkg);
+          return '<div class="item-row"><div><div class="item-val">' + esc(pkg) + '</div>' +
+            (preset ? '<div class="item-sub">' + esc(preset.label) + '</div>' : '') + '</div>' +
+            '<button class="icon-del" ' + (isLocked ? 'disabled title="Locked by active session"' : '') + ' onclick="removeBlItem(\'android_packages\',' + i + ')">×</button></div>';
+        }).join('') : '<div class="empty">No Android apps in this list yet. Click any preset above or enter a package ID.</div>') +
+      '</div>';
   } else {
     tabContent =
       '<div class="add-bar">' +
@@ -204,10 +235,11 @@ function renderBlocklists() {
       '<button class="btn-danger" ' + (isLocked ? 'disabled title="Locked by active session"' : '') + ' onclick="deleteCurrentBlocklist()">Delete List</button>' +
     '</div>' +
     (isLocked ? '<div class="lock-banner">Enforced by an active locked session. Adding new targets applies immediately; removing existing targets unlocks once the session finishes.</div>' : '') +
-    '<div class="seg">' +
+    '<div class="seg" style="flex-wrap:wrap;">' +
       '<button class="' + (blSubTab === 'domains' ? 'active' : '') + '" onclick="setBlTab(\'domains\')">Websites (' + bl.domains.length + ')</button>' +
       '<button class="' + (blSubTab === 'url_patterns' ? 'active' : '') + '" onclick="setBlTab(\'url_patterns\')">URL Paths (' + bl.url_patterns.length + ')</button>' +
       '<button class="' + (blSubTab === 'ios_bundle_ids' ? 'active' : '') + '" onclick="setBlTab(\'ios_bundle_ids\')">iOS Apps (' + bl.ios_bundle_ids.length + ')</button>' +
+      '<button class="' + (blSubTab === 'android_packages' ? 'active' : '') + '" onclick="setBlTab(\'android_packages\')">Android Apps (' + androidPkgs.length + ')</button>' +
       '<button class="' + (blSubTab === 'santa_rules' ? 'active' : '') + '" onclick="setBlTab(\'santa_rules\')">Mac Apps (' + bl.santa_rules.length + ')</button>' +
     '</div>' +
     tabContent;
@@ -217,23 +249,75 @@ function renderDevices() {
   const master = document.getElementById('devices-master');
   if (!STATE.devices.length) {
     master.innerHTML = '<div class="empty">No enrolled devices yet.</div>';
-    document.getElementById('device-detail').innerHTML = '<div class="empty">Click Add Device to generate an enrollment profile.</div>';
+    document.getElementById('device-detail').innerHTML = '<div class="empty">Click Add Device to enroll Mac, iPhone/iPad, Android (Device Owner), or Windows.</div>';
     return;
   }
   if (!selectedDevUdid || !STATE.devices.some(d => d.udid === selectedDevUdid)) {
     selectedDevUdid = STATE.devices[0].udid;
   }
-  master.innerHTML = STATE.devices.map(d =>
-    '<div class="row-item ' + (d.udid === selectedDevUdid ? 'selected' : '') + '" onclick="selectDevice(\'' + esc(d.udid) + '\')">' +
+  master.innerHTML = STATE.devices.map(d => {
+    const isAndroid = String(d.platform || '').toLowerCase() === 'android';
+    const meta = d.android_meta || {};
+    let statusTag = '';
+    if (isAndroid) {
+      statusTag = meta.device_owner_active
+        ? '<span class="state-tag live">Device Owner</span>' + (meta.hidden_packages_count ? '<span>' + meta.hidden_packages_count + ' hidden</span>' : '')
+        : '<span class="state-tag">Pending Setup</span>';
+    } else {
+      statusTag = '<span class="state-tag ' + (d.has_push_token ? 'live' : '') + '">' + (d.has_push_token ? 'MDM Ready' : 'Pending') + '</span>';
+    }
+    return '<div class="row-item ' + (d.udid === selectedDevUdid ? 'selected' : '') + '" onclick="selectDevice(\'' + esc(d.udid) + '\')">' +
       '<div class="row-main">' +
         '<div class="row-title">' + esc(d.name || d.udid.slice(0, 10)) + '</div>' +
-        '<div class="row-sub"><span>' + esc(d.platform) + '</span><span class="state-tag live">' + (d.has_push_token ? 'MDM Ready' : 'Pending') + '</span></div>' +
+        '<div class="row-sub"><span>' + esc(isAndroid ? 'Android' : d.platform) + '</span>' + statusTag + '</div>' +
       '</div>' +
-    '</div>'
-  ).join('');
+    '</div>';
+  }).join('');
 
   const dev = STATE.devices.find(d => d.udid === selectedDevUdid);
   if (!dev) return;
+  const isAndroid = String(dev.platform || '').toLowerCase() === 'android';
+  const host = (STATE && STATE.server_hostname) || location.host;
+
+  if (isAndroid) {
+    const meta = dev.android_meta || {};
+    const lastCheckinMs = meta.last_checkin_at || (dev.last_seen ? dev.last_seen * 1000 : 0);
+    const seen = lastCheckinMs ? new Date(lastCheckinMs).toLocaleString() : 'Never';
+    const dohUrl = 'https://' + host + '/dns-query/' + encodeURIComponent(dev.udid);
+    const gwUrl = (STATE.settings && STATE.settings.gateway_doh_url) || '';
+    let dotHost = (STATE.settings && STATE.settings.android_private_dns_host) || '';
+    if (!dotHost && gwUrl) {
+      try { dotHost = new URL(gwUrl).hostname; } catch {}
+    }
+    const lockedActive = (STATE.effective && STATE.effective.locked_session_ids && STATE.effective.locked_session_ids.length > 0) || Boolean(STATE.settings && STATE.settings.append_only_mode);
+    document.getElementById('device-detail').innerHTML =
+      '<div class="detail-head">' +
+        '<div><div style="font-size:18px;font-weight:600;">' + esc(dev.name || dev.udid) + '</div>' +
+        '<div class="item-sub" style="margin-top:4px;">Android (Device Owner) · ID <code>' + esc(dev.udid) + '</code> · Last check-in ' + esc(seen) + '</div></div>' +
+        '<button class="btn-danger" ' + (lockedActive ? 'disabled title="Locked by active session"' : '') + ' onclick="deleteDevice(\'' + esc(dev.udid) + '\')">Remove</button>' +
+      '</div>' +
+      '<div class="stat-grid">' +
+        '<div class="stat-card"><span class="stat-lbl">Device Owner</span><span class="stat-val ' + (meta.device_owner_active ? 'live' : '') + '">' + (meta.device_owner_active ? 'Active' : 'Pending') + '</span></div>' +
+        '<div class="stat-card"><span class="stat-lbl">Hidden Apps</span><span class="stat-val">' + esc(meta.hidden_packages_count ?? 0) + '</span></div>' +
+        '<div class="stat-card"><span class="stat-lbl">DPC Version</span><span class="stat-val">' + esc(meta.dpc_version || '—') + '</span></div>' +
+        '<div class="stat-card"><span class="stat-lbl">Android SDK / DNS</span><span class="stat-val">' + esc((meta.android_sdk ? 'API ' + meta.android_sdk : '—') + (meta.private_dns_mode ? ' · ' + meta.private_dns_mode : '')) + '</span></div>' +
+      '</div>' +
+      '<div class="android-path-card">' +
+        '<div class="android-path-head"><strong>Path A — Zero Wipe via ADB</strong><button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" onclick="downloadAndroidSetupScript(\'' + esc(dev.udid) + '\')">Download Setup Script (.sh)</button></div>' +
+        '<div class="item-sub">Installs No Escape DPC, runs <code>adb shell dpm set-device-owner com.noescape.dpc/.NoEscapeDeviceAdminReceiver</code>, and broadcasts your server URL + device token.</div>' +
+      '</div>' +
+      '<div class="android-path-card">' +
+        '<div class="android-path-head"><strong>Path B — Factory Reset 6-Tap QR Provisioning</strong><button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" onclick="loadAndroidQr(\'' + esc(dev.udid) + '\')">Copy Provisioning JSON</button></div>' +
+        '<div class="item-sub">Tap the Android Welcome screen 6 times on a fresh device and scan the QR encoded from <code>/api/android/provisioning-qr/' + esc(dev.udid) + '</code>.</div>' +
+        '<pre id="android-qr-preview" class="code-block" style="display:none;margin-top:8px;"></pre>' +
+      '</div>' +
+      '<div class="android-path-card">' +
+        '<div class="android-path-head"><strong>Fallback — Private DNS / DoH</strong><button type="button" class="btn-ghost" style="padding:5px 10px;font-size:12px;" data-copy="' + esc(dotHost || dohUrl) + '" onclick="copyFromAttr(this, \'Copied DNS address\')">Copy</button></div>' +
+        '<div class="item-sub">DoH URL: <code>' + esc(dohUrl) + '</code>' + (dotHost ? '<br/>Private DNS hostname (Settings → Network → Private DNS): <code>' + esc(dotHost) + '</code>' : '<br/>Configure Cloudflare Gateway in Settings for an Android Private DNS (DoT) hostname.') + '</div>' +
+      '</div>';
+    return;
+  }
+
   const seen = dev.last_seen ? new Date(dev.last_seen * 1000).toLocaleString() : 'Never';
   const apps = Array.isArray(dev.installed_apps) ? dev.installed_apps : [];
   document.getElementById('device-detail').innerHTML =
@@ -280,7 +364,8 @@ function selectTz(tz) {
 }
 function selectPlat(p) {
   enrollPlat = p;
-  document.getElementById('dd-plat-label').textContent = p === 'iOS' ? 'iPhone / iPad' : p;
+  const lbl = p === 'iOS' ? 'iPhone / iPad' : p === 'android' ? 'Android (Device Owner)' : p === 'Windows' ? 'Windows PC' : p;
+  document.getElementById('dd-plat-label').textContent = lbl;
   document.getElementById('dd-plat').classList.remove('open');
   updateEnrollNote();
 }

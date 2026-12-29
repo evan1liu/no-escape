@@ -97,7 +97,7 @@ export const UI_MODALS = String.raw`<!-- SESSION MODAL -->
 
 <!-- ENROLL DEVICE MODAL -->
 <div class="backdrop" id="modal-enroll" onclick="backdropClose(event, 'modal-enroll')">
-  <div class="modal" onclick="event.stopPropagation()">
+  <div class="modal" style="max-width:600px;" onclick="event.stopPropagation()">
     <div class="modal-head">
       <h3>Add Device</h3>
       <button class="icon-del" onclick="closeModal('modal-enroll')" aria-label="Close">×</button>
@@ -109,6 +109,7 @@ export const UI_MODALS = String.raw`<!-- SESSION MODAL -->
         <div class="dd-menu">
           <button type="button" class="dd-opt selected" onclick="selectPlat('macOS')">macOS</button>
           <button type="button" class="dd-opt" onclick="selectPlat('iOS')">iPhone / iPad</button>
+          <button type="button" class="dd-opt" onclick="selectPlat('android')">Android (Device Owner)</button>
           <button type="button" class="dd-opt" onclick="selectPlat('Windows')">Windows PC</button>
         </div>
       </div>
@@ -118,9 +119,10 @@ export const UI_MODALS = String.raw`<!-- SESSION MODAL -->
       <input id="em-name" class="input" placeholder="macbook-pro" />
     </div>
     <div id="em-mdm-note" class="enroll-note" style="display:none;"></div>
+    <div id="em-android-result" style="display:none;flex-direction:column;gap:12px;"></div>
     <div class="modal-foot">
-      <button type="button" class="btn-ghost" onclick="closeModal('modal-enroll')">Cancel</button>
-      <button type="button" class="btn-primary" onclick="submitEnroll()">Download Profile</button>
+      <button type="button" class="btn-ghost" onclick="closeModal('modal-enroll')">Close</button>
+      <button type="button" class="btn-primary" id="em-submit-btn" onclick="submitEnroll()">Download Profile</button>
     </div>
   </div>
 </div>

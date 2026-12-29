@@ -392,6 +392,31 @@ export const UI_STYLES = String.raw`  :root {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: var(--fg);
   }
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  }
+  .stat-card {
+    background: var(--bg); border: 1px solid var(--hairline); border-radius: 10px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .stat-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+  .stat-val { font-size: 14px; font-weight: 600; color: var(--fg); }
+  .stat-val.live { color: var(--mint); }
+  .android-path-card {
+    background: var(--bg); border: 1px solid var(--hairline); border-radius: 10px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .android-path-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    font-size: 13px; color: var(--fg);
+  }
+  .code-block {
+    margin: 0; padding: 10px 12px; border-radius: 8px;
+    background: #07090e; border: 1px solid var(--hairline);
+    color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; line-height: 1.45; overflow-x: auto; max-height: 180px; white-space: pre-wrap; word-break: break-all;
+  }
+  .chip:disabled { opacity: 0.72; cursor: default; }
   details.log-box { border-top: 1px solid var(--hairline); padding-top: 12px; }
   details.log-box summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 500; }
 
