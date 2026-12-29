@@ -583,20 +583,20 @@
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
-		background: var(--accent);
-		color: var(--accent-ink);
+		background: var(--fg);
+		color: var(--bg);
 		font-size: 14px;
 		font-weight: 600;
-		padding: 10px 17px;
+		padding: 10px 20px;
 		border: none;
-		border-radius: 9px;
+		border-radius: 999px;
 		cursor: pointer;
 		transition: background 140ms ease;
 	}
 
 	.btn-primary:hover {
-		background: var(--accent-hover);
-		color: var(--accent-ink);
+		background: #ffffff;
+		color: var(--bg);
 	}
 
 	.or-text {

@@ -1,8 +1,13 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ArchitectureDiagram from '$lib/components/ArchitectureDiagram.svelte';
+	import BrandMark from '$lib/components/BrandMark.svelte';
 	import CopyCommand from '$lib/components/CopyCommand.svelte';
-	import PhoneShowcase from '$lib/components/PhoneShowcase.svelte';
+	import PhoneHomeSlide from '$lib/components/PhoneHomeSlide.svelte';
+	import PhoneSettingsSlide from '$lib/components/PhoneSettingsSlide.svelte';
+	import SantaMacSlide from '$lib/components/SantaMacSlide.svelte';
 	import SetupGuide from '$lib/components/SetupGuide.svelte';
+	import SlideNav, { type SlideItem } from '$lib/components/SlideNav.svelte';
 
 	const GITHUB_URL = 'https://github.com/evan1liu/no-escape';
 	const DEPLOY_URL =
@@ -10,777 +15,807 @@
 	const HERO_COMMAND =
 		'git clone https://github.com/evan1liu/no-escape && cd no-escape && ./scripts/setup.sh';
 
-	const comparisons = [
-		{
-			category: 'iOS blockers',
-			examples: 'Opal, Freedom, One Sec',
-			fail: 'Toggle off or delete in 5 seconds',
-			noEscape: 'Supervised MDM · apps vanish natively'
-		},
-		{
-			category: 'Extensions',
-			examples: 'LeechBlock, StayFocusd',
-			fail: 'Open Incognito or switch browsers',
-			noEscape: 'OS-level DoH + forced browser policy'
-		},
-		{
-			category: 'Mac blockers',
-			examples: 'Freedom Mac, SelfControl',
-			fail: 'Force-quit app or edit /etc/hosts',
-			noEscape: 'SIP-locked Santa · unkillable with sudo'
-		},
-		{
-			category: 'Paid SaaS',
-			examples: '$40–$99/yr cloud tools',
-			fail: 'Recurring fees on third-party servers',
-			noEscape: '$0 on your Cloudflare · 423 Locked'
-		}
+	const SLIDES: SlideItem[] = [
+		{ id: 'hero', label: 'Overview' },
+		{ id: 'apps', label: 'iPhone' },
+		{ id: 'settings', label: 'Settings' },
+		{ id: 'mac', label: 'Mac' },
+		{ id: 'cloud', label: 'Cloud' },
+		{ id: 'compare', label: 'Compare' },
+		{ id: 'setup', label: 'Setup' }
 	];
 
-	const mechanisms = [
+	const comparisons = [
 		{
-			icon: '/icons/apple.svg',
-			alt: 'Apple',
-			raw: false,
-			title: 'Apple MDM & Supervised Mode',
-			body: 'Hides blocked iOS apps natively with no Remove button.'
+			surface: 'iPhone & iPad',
+			consumer: 'Toggle off or delete in 5s',
+			noEscape: 'Apps vanish · no Remove button'
 		},
 		{
-			icon: '/icons/cloudflare.svg',
-			alt: 'Cloudflare',
-			raw: false,
-			title: 'Cloudflare Workers & Gateway',
-			body: 'Private control plane and unlimited DoH DNS for $0/month.'
+			surface: 'Browsers',
+			consumer: 'Open Incognito or switch',
+			noEscape: 'OS-level DoH + forced policy'
 		},
 		{
-			icon: '/icons/santa.png',
-			alt: 'North Pole Security Santa',
-			raw: true,
-			title: 'North Pole Security Santa',
-			body: 'SIP-protected macOS extension that blocks apps even against sudo.'
+			surface: 'macOS',
+			consumer: 'Force-quit or edit hosts',
+			noEscape: 'SIP-locked Santa · survives sudo'
 		},
 		{
-			icon: '/icons/windows.svg',
-			alt: 'Windows',
-			raw: false,
-			title: 'Windows Lockdown',
-			body: 'Applies HKLM browser policies and firewall rules with zero wipe.'
-		},
-		{
-			icon: '/icons/no-escape.svg',
-			alt: 'No Escape',
-			raw: true,
-			title: 'Append-Only 423 Locked',
-			body: 'Tighten blocks anytime; ending a session early returns HTTP 423.'
-		},
-		{
-			icon: '/icons/drand.svg',
-			alt: 'drand Timelock',
-			raw: false,
-			title: 'drand Quicknet Timelock',
-			body: 'Cryptographically seals recovery keys until your target unlock date.'
+			surface: 'Backend',
+			consumer: 'Recurring fee · 3rd-party cloud',
+			noEscape: '$0 on your Cloudflare · 423 Locked'
 		}
 	];
 
 	const boundaries = [
 		{
-			title: 'Stage 1 vs. Stage 2',
+			title: 'Stage 1 first',
 			detail: 'Test Stage 1 for a week before timelocking a dedicated free Cloudflare account.'
 		},
 		{
-			title: 'iPhone & iPad physical ceiling',
-			detail: 'No in-OS off-switch; without Apple Business Manager, the only bypass is a ~45-min USB DFU wipe.'
+			title: 'iOS USB ceiling',
+			detail: 'No in-OS off-switch; without ABM, the only bypass is a ~45-min USB DFU wipe.'
 		},
 		{
-			title: 'YouTube Shorts & Instagram Reels',
-			detail: 'iOS TLS pinning blocks sub-app filtering — hide the native app or use MDM-enforced Safari.'
+			title: 'Shorts & Reels',
+			detail: 'iOS TLS pinning blocks sub-app filtering — hide the app or use MDM Safari.'
 		},
 		{
-			title: 'Android support',
-			detail: 'Supported via Private DNS (DoH); full OS-level MDM targets Mac, iPhone, iPad, and Windows.'
+			title: 'Android',
+			detail: 'Supported via Private DNS (DoH); full OS MDM targets Mac, iPhone, iPad, and Windows.'
 		}
 	];
 
-	function scrollToSetup() {
-		document.getElementById('setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	let rootEl = $state<HTMLElement | null>(null);
+	let heroEl = $state<HTMLElement | null>(null);
+	let activeId = $state('hero');
+	let scrollProgress = $state(0);
+	let heroProgress = $state(0);
+	let cueOpacity = $state(1);
+	let reduceMotion = $state(false);
+
+	function scrollToSlide(id: string) {
+		document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
+
+	onMount(() => {
+		const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+		reduceMotion = mq.matches;
+		const onMotionChange = () => {
+			reduceMotion = mq.matches;
+			if (reduceMotion && rootEl) {
+				heroProgress = 0;
+				cueOpacity = 1;
+				for (const el of rootEl.querySelectorAll<HTMLElement>('[data-reveal]')) {
+					el.classList.remove('reveal-pending');
+					el.classList.add('revealed');
+				}
+			}
+		};
+		mq.addEventListener('change', onMotionChange);
+
+		let revealObserver: IntersectionObserver | null = null;
+		const revealEls = rootEl
+			? Array.from(rootEl.querySelectorAll<HTMLElement>('[data-reveal]'))
+			: [];
+
+		const revealVisible = () => {
+			const cutoff = window.innerHeight * 0.96;
+			for (const el of revealEls) {
+				if (el.classList.contains('revealed')) continue;
+				const rect = el.getBoundingClientRect();
+				if (rect.top < cutoff && rect.bottom > 0) {
+					el.classList.remove('reveal-pending');
+					el.classList.add('revealed');
+					revealObserver?.unobserve(el);
+				}
+			}
+		};
+
+		if (!reduceMotion && revealEls.length > 0) {
+			const fold = window.innerHeight * 0.92;
+			const pending: HTMLElement[] = [];
+			for (const el of revealEls) {
+				if (el.getBoundingClientRect().top >= fold) {
+					el.classList.add('reveal-pending');
+					pending.push(el);
+				}
+			}
+			if (pending.length > 0 && 'IntersectionObserver' in window) {
+				revealObserver = new IntersectionObserver(
+					(entries) => {
+						for (const entry of entries) {
+							if (entry.isIntersecting) {
+								const target = entry.target as HTMLElement;
+								target.classList.remove('reveal-pending');
+								target.classList.add('revealed');
+								revealObserver?.unobserve(target);
+							}
+						}
+					},
+					{ threshold: 0.06, rootMargin: '0px 0px -4% 0px' }
+				);
+				for (const el of pending) revealObserver.observe(el);
+			}
+		}
+
+		const slideEls = SLIDES.map((s) => document.getElementById(s.id)).filter(
+			(el): el is HTMLElement => el !== null
+		);
+
+		const syncScroll = () => {
+			const y = window.scrollY;
+			const maxScroll = Math.max(
+				document.documentElement.scrollHeight - window.innerHeight,
+				1
+			);
+			scrollProgress = Math.min(1, Math.max(0, y / maxScroll));
+			cueOpacity = Math.max(0, 1 - y / 150);
+
+			if (!reduceMotion && heroEl) {
+				const h = Math.max(heroEl.offsetHeight || window.innerHeight, 1);
+				heroProgress = Math.min(1, Math.max(0, y / (h * 0.85)));
+			} else {
+				heroProgress = 0;
+			}
+
+			// Track active slide based on viewport midpoint
+			const probe = y + window.innerHeight * 0.42;
+			let current = SLIDES[0].id;
+			for (const el of slideEls) {
+				if (el.offsetTop <= probe) {
+					current = el.id;
+				}
+			}
+			activeId = current;
+			revealVisible();
+		};
+
+		syncScroll();
+		window.addEventListener('scroll', syncScroll, { passive: true });
+		window.addEventListener('resize', syncScroll, { passive: true });
+
+		return () => {
+			mq.removeEventListener('change', onMotionChange);
+			revealObserver?.disconnect();
+			window.removeEventListener('scroll', syncScroll);
+			window.removeEventListener('resize', syncScroll);
+		};
+	});
+
+	const heroScale = $derived(reduceMotion ? 1 : 1 - heroProgress * 0.045);
+	const heroOpacity = $derived(reduceMotion ? 1 : Math.max(0.25, 1 - heroProgress * 0.72));
+	const heroShiftPx = $derived(reduceMotion ? 0 : Math.round(-heroProgress * 22));
 </script>
 
-<header class="top-nav">
-	<div class="container nav-inner">
-		<a href="#top" class="brand" aria-label="No Escape home">
-			<img src="/icons/no-escape.svg" alt="" class="brand-logo" width="24" height="24" />
-			<span class="brand-name">No Escape</span>
-		</a>
-		<nav class="nav-links" aria-label="Primary navigation">
-			<a href="#how-it-works">How It Works</a>
-			<a href="#setup">Setup</a>
-			<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-		</nav>
-	</div>
-</header>
+<SlideNav
+	slides={SLIDES}
+	{activeId}
+	progress={scrollProgress}
+	githubUrl={GITHUB_URL}
+	deployUrl={DEPLOY_URL}
+	onSelect={scrollToSlide}
+/>
 
-<main id="top">
-	<!-- Hero + Realistic iPhone Showcase -->
-	<section class="hero">
-		<div class="container hero-grid">
-			<div class="hero-copy">
-				<div class="hero-badge">
-					<img src="/icons/no-escape.svg" alt="" width="20" height="20" />
-					<span>$0 · Open Source · Self-Hosted</span>
-				</div>
-				<h1 class="hero-title">No Escape</h1>
-				<p class="hero-summary">
-					OS-level focus blocker on your own Cloudflare account for Mac, iPhone, iPad, and Windows.
+<main bind:this={rootEl}>
+	<!-- Slide 1: Hero -->
+	<section id="hero" class="slide hero-slide" bind:this={heroEl}>
+		<div
+			class="slide-shell hero-inner"
+			style="transform: translate3d(0, {heroShiftPx}px, 0) scale({heroScale}); opacity: {heroOpacity};"
+		>
+			<div class="hero-mark">
+				<BrandMark size={48} />
+			</div>
+
+			<p class="hero-eyebrow">$0 · Open Source · Self-Hosted</p>
+
+			<h1 class="hero-title">
+				<span>No Escape.</span>
+				<span class="hero-title-muted">Focus without off-switches.</span>
+			</h1>
+
+			<p class="hero-sub">
+				OS-level focus blocker on your own Cloudflare account for Mac, iPhone, iPad, and Windows.
+			</p>
+
+			<div class="hero-actions">
+				<a
+					href={DEPLOY_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="btn-primary"
+				>
+					Deploy to Cloudflare ↗
+				</a>
+				<button
+					type="button"
+					class="btn-secondary"
+					onclick={() => scrollToSlide('setup')}
+				>
+					1-Command Setup
+				</button>
+				<a
+					href={GITHUB_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="btn-secondary"
+				>
+					GitHub ↗
+				</a>
+			</div>
+
+			<div class="hero-cmd">
+				<CopyCommand
+					command={HERO_COMMAND}
+					variant="hero"
+					ariaLabel="Copy clone and setup command"
+				/>
+			</div>
+		</div>
+
+		<button
+			type="button"
+			class="scroll-cue"
+			style="opacity: {cueOpacity};"
+			aria-label="Scroll to next slide"
+			onclick={() => scrollToSlide('apps')}
+		>
+			<svg
+				width="20"
+				height="20"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="m6 9 6 6 6-6" />
+			</svg>
+		</button>
+	</section>
+
+	<!-- Slide 2: Realistic iPhone — Apps Vanish (Interactive) -->
+	<section id="apps" class="slide">
+		<div class="slide-shell">
+			<PhoneHomeSlide />
+		</div>
+	</section>
+
+	<!-- Slide 3: Authentic Unmodified iOS Settings -->
+	<section id="settings" class="slide">
+		<div class="slide-shell">
+			<PhoneSettingsSlide />
+		</div>
+	</section>
+
+	<!-- Slide 4: Mac Kernel Lockdown (Single Real Santa Icon) -->
+	<section id="mac" class="slide">
+		<div class="slide-shell">
+			<SantaMacSlide />
+		</div>
+	</section>
+
+	<!-- Slide 5: Self-Hosted at $0/mo (Real Cloudflare Logo) -->
+	<section id="cloud" class="slide">
+		<div class="slide-shell stack-center">
+			<div class="section-head" data-reveal>
+				<h2 class="slide-title">Self-hosted. $0/mo.</h2>
+				<p class="slide-sub">
+					Runs privately on your own free Cloudflare Worker and Gateway. Zero third-party servers.
 				</p>
-
-				<div class="hero-actions">
-					<a
-						href={DEPLOY_URL}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="btn-primary"
-					>
-						Deploy to Cloudflare ↗
-					</a>
-					<button type="button" class="btn-secondary" onclick={scrollToSetup}>
-						1-Command Setup
-					</button>
-					<a
-						href={GITHUB_URL}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="btn-secondary"
-					>
-						GitHub ↗
-					</a>
-				</div>
-
-				<div class="hero-cmd">
-					<CopyCommand
-						command={HERO_COMMAND}
-						variant="hero"
-						ariaLabel="Copy clone and setup command"
-					/>
-				</div>
 			</div>
 
-			<div class="hero-phone">
-				<PhoneShowcase />
-			</div>
-		</div>
-	</section>
-
-	<!-- Comparison Section -->
-	<section class="section" aria-labelledby="comparison-heading">
-		<div class="container">
-			<div class="section-head">
-				<h2 id="comparison-heading" class="section-title">Why regular blockers fail</h2>
-				<p class="section-sub">Consumer apps ask politely. No Escape locks the OS.</p>
-			</div>
-
-			<div class="table-surface">
-				<div class="table-head" aria-hidden="true">
-					<span>Category</span>
-					<span>Regular blockers</span>
-					<span>No Escape</span>
-				</div>
-				{#each comparisons as row}
-					<div class="table-row">
-						<div class="cell-cat">
-							<div class="cat-name">{row.category}</div>
-							<div class="cat-examples">{row.examples}</div>
-						</div>
-						<div class="cell-fail">
-							<span class="mobile-label">Regular</span>
-							<p><span class="mark-no" aria-hidden="true">×</span> {row.fail}</p>
-						</div>
-						<div class="cell-no-escape">
-							<span class="mobile-label">No Escape</span>
-							<p><span class="mark-yes" aria-hidden="true">✓</span> {row.noEscape}</p>
-						</div>
-					</div>
-				{/each}
-			</div>
-		</div>
-	</section>
-
-	<!-- How It Works & Official Tool Stack -->
-	<section id="how-it-works" class="section" aria-labelledby="how-heading">
-		<div class="container">
-			<div class="section-head">
-				<h2 id="how-heading" class="section-title">How it works</h2>
-				<p class="section-sub">Direct from your devices to your own Cloudflare account.</p>
-			</div>
-
-			<div class="diagram-space">
+			<div class="cloud-stage" data-reveal>
 				<ArchitectureDiagram />
 			</div>
-
-			<div class="mech-grid">
-				{#each mechanisms as item}
-					<article class="mech-card">
-						<div class={['mech-icon', { raw: item.raw }]}>
-							<img src={item.icon} alt={item.alt} />
-						</div>
-						<h3 class="mech-title">{item.title}</h3>
-						<p class="mech-body">{item.body}</p>
-					</article>
-				{/each}
-			</div>
 		</div>
 	</section>
 
-	<!-- Interactive Setup Guide -->
-	<section id="setup" class="section" aria-labelledby="setup-heading">
-		<div class="container">
-			<div class="section-head">
-				<h2 id="setup-heading" class="section-title">Self-hosting setup</h2>
-				<p class="section-sub">Deploy your Worker, then enroll each device.</p>
+	<!-- Slide 6: Comparison — Paid Blockers vs. OS Lockdown -->
+	<section id="compare" class="slide">
+		<div class="slide-shell stack-center">
+			<div class="section-head" data-reveal>
+				<h2 class="slide-title">Paid blockers vs. OS lockdown.</h2>
+				<p class="slide-sub">
+					Why regular focus apps fold the moment willpower dips.
+				</p>
 			</div>
 
-			<SetupGuide />
-		</div>
-	</section>
-
-	<!-- Honest Security Boundaries -->
-	<section class="section" aria-labelledby="boundaries-heading">
-		<div class="container">
-			<div class="section-head">
-				<h2 id="boundaries-heading" class="section-title">Security boundaries</h2>
-				<p class="section-sub">Exact platform ceilings before you enroll.</p>
-			</div>
-
-			<div class="boundary-surface">
-				{#each boundaries as item}
-					<div class="boundary-row">
-						<h3 class="boundary-title">{item.title}</h3>
-						<p class="boundary-detail">{item.detail}</p>
+			<div class="compare-grid" data-reveal>
+				<!-- Consumer Blockers Side -->
+				<div class="compare-col consumer">
+					<div class="compare-col-head">
+						<span class="compare-side-name">Consumer blockers</span>
+						<span class="compare-tag warn">Paid · Easy to bypass</span>
 					</div>
-				{/each}
+					<ul class="compare-list">
+						{#each comparisons as row (row.surface)}
+							<li class="compare-item">
+								<span class="compare-surface">{row.surface}</span>
+								<span class="compare-val fail">{row.consumer}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+
+				<!-- No Escape Side -->
+				<div class="compare-col ours">
+					<div class="compare-col-head">
+						<span class="compare-side-name">
+							<BrandMark size={20} />
+							<span>No Escape</span>
+						</span>
+						<span class="compare-tag good">Free ($0) · Private · Bulletproof</span>
+					</div>
+					<ul class="compare-list">
+						{#each comparisons as row (row.surface)}
+							<li class="compare-item">
+								<span class="compare-surface">{row.surface}</span>
+								<span class="compare-val pass">{row.noEscape}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
 			</div>
+		</div>
+	</section>
+
+	<!-- Slide 7: 1-Command Setup + Boundaries + Footer -->
+	<section id="setup" class="slide setup-slide">
+		<div class="slide-shell setup-inner">
+			<div class="section-head" data-reveal>
+				<h2 class="slide-title">1-Command Setup.</h2>
+				<p class="slide-sub">
+					Deploy your Cloudflare Worker, then enroll Mac, iPhone, iPad, or Windows.
+				</p>
+			</div>
+
+			<div class="setup-wrap" data-reveal>
+				<SetupGuide />
+			</div>
+
+			<!-- Honest Boundaries Strip -->
+			<div class="boundaries" data-reveal>
+				<div class="boundaries-head">Honest boundaries</div>
+				<div class="boundaries-grid">
+					{#each boundaries as item (item.title)}
+						<div class="boundary-item">
+							<h3>{item.title}</h3>
+							<p>{item.detail}</p>
+						</div>
+					{/each}
+				</div>
+			</div>
+
+			<footer class="site-footer">
+				<div class="footer-brand">
+					<BrandMark size={20} />
+					<span>No Escape</span>
+				</div>
+				<div class="footer-links">
+					<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+					<a href={DEPLOY_URL} target="_blank" rel="noopener noreferrer">Deploy</a>
+					<a
+						href="https://github.com/evan1liu/no-escape/blob/main/LICENSE"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						MIT License
+					</a>
+				</div>
+			</footer>
 		</div>
 	</section>
 </main>
 
-<footer class="site-footer">
-	<div class="container footer-inner">
-		<span class="footer-brand">No Escape</span>
-		<div class="footer-meta">
-			<span>MIT License</span>
-			<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-			<span class="tabular">$0 Self-Hosted on Cloudflare</span>
-		</div>
-	</div>
-</footer>
-
 <style>
-	/* Top Navigation */
-	.top-nav {
-		position: sticky;
-		top: 0;
-		z-index: 20;
-		background: rgba(7, 9, 14, 0.88);
-		backdrop-filter: blur(12px);
-		border-bottom: 1px solid var(--hairline);
+	/* ── Slide 1: Hero ── */
+
+	.hero-slide {
+		overflow: clip;
+		background: radial-gradient(
+			ellipse 70% 50% at 50% 24%,
+			rgba(110, 168, 254, 0.08) 0%,
+			transparent 70%
+		);
 	}
 
-	.nav-inner {
-		height: 58px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 20px;
-	}
-
-	.brand {
-		display: inline-flex;
-		align-items: center;
-		gap: 9px;
-		color: var(--fg);
-		font-weight: 600;
-		font-size: 15px;
-		letter-spacing: -0.015em;
-		white-space: nowrap;
-		flex-shrink: 0;
-	}
-
-	.brand:hover {
-		color: var(--fg);
-	}
-
-	.brand-logo {
-		display: block;
-		border-radius: 6px;
-	}
-
-	.nav-links {
-		display: flex;
-		align-items: center;
-		gap: 26px;
-		flex-shrink: 0;
-	}
-
-	.nav-links a {
-		color: var(--fg-secondary);
-		font-size: 14px;
-		font-weight: 500;
-		white-space: nowrap;
-		transition: color 140ms ease;
-	}
-
-	.nav-links a:hover {
-		color: var(--fg);
-	}
-
-	/* Hero Split Layout */
-	.hero {
-		padding: 72px 0 88px;
-	}
-
-	.hero-grid {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 40px;
-	}
-
-	.hero-copy {
+	.hero-inner {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
-		min-width: 0;
+		align-items: center;
+		text-align: center;
+		gap: clamp(14px, 2.2svh, 22px);
+		will-change: transform, opacity;
 	}
 
-	.hero-badge {
+	.hero-mark {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		padding: 6px 12px;
-		border-radius: 999px;
-		background: var(--surface);
-		border: 1px solid var(--hairline);
-		color: var(--fg-secondary);
-		font-size: 13px;
-		font-weight: 500;
-		margin-bottom: 20px;
+		justify-content: center;
+		filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.55));
 	}
 
-	.hero-badge img {
-		display: block;
-		border-radius: 4px;
+	.hero-eyebrow {
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		color: var(--fg-secondary);
+		padding: 5px 14px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.04);
+		border: 1px solid var(--hairline);
 	}
 
 	.hero-title {
-		font-size: clamp(42px, 5.8vw, 64px);
-		font-weight: 700;
+		display: flex;
+		flex-direction: column;
+		font-size: clamp(2.45rem, min(6.2vw, 7.6svh), 4.75rem);
+		font-weight: 800;
 		line-height: 1.04;
-		letter-spacing: -0.04em;
-		margin-bottom: 16px;
+		letter-spacing: -0.045em;
+		max-width: 18ch;
 	}
 
-	.hero-summary {
-		font-size: clamp(17px, 2vw, 20px);
-		line-height: 1.48;
+	.hero-title-muted {
 		color: var(--fg-secondary);
-		max-width: 44ch;
-		margin-bottom: 28px;
+	}
+
+	.hero-sub {
+		font-size: clamp(0.98rem, min(1.55vw, 2.2svh), 1.18rem);
+		color: var(--fg-secondary);
+		max-width: 48ch;
+		line-height: 1.5;
 	}
 
 	.hero-actions {
 		display: flex;
-		align-items: center;
 		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
 		gap: 10px;
-		margin-bottom: 22px;
-	}
-
-	.btn-primary {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-size: 14.5px;
-		font-weight: 600;
-		padding: 11px 19px;
-		border: none;
-		border-radius: 10px;
-		cursor: pointer;
-		transition: background 140ms ease;
-	}
-
-	.btn-primary:hover {
-		background: var(--accent-hover);
-		color: var(--accent-ink);
-	}
-
-	.btn-secondary {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		background: var(--surface);
-		color: var(--fg);
-		font-size: 14.5px;
-		font-weight: 500;
-		padding: 10px 17px;
-		border: 1px solid var(--hairline);
-		border-radius: 10px;
-		cursor: pointer;
-		transition: background 140ms ease, border-color 140ms ease;
-	}
-
-	.btn-secondary:hover {
-		background: var(--surface-2);
-		border-color: var(--hairline-hover);
-		color: var(--fg);
+		margin-top: 4px;
 	}
 
 	.hero-cmd {
-		width: 100%;
+		margin-top: 4px;
 		max-width: 100%;
-	}
-
-	.hero-phone {
 		display: flex;
 		justify-content: center;
 	}
 
-	/* Shared Sections */
-	.section {
-		padding: 56px 0;
-		scroll-margin-top: 68px;
+	.scroll-cue {
+		position: absolute;
+		left: 50%;
+		bottom: clamp(14px, 2.6svh, 26px);
+		transform: translateX(-50%);
+		border: none;
+		background: transparent;
+		color: var(--fg-muted);
+		padding: 6px;
+		transition:
+			opacity 160ms linear,
+			color 160ms ease;
+	}
+
+	.scroll-cue:hover {
+		color: var(--fg);
+	}
+
+	.scroll-cue svg {
+		display: block;
+		animation: cue-bob 2.4s ease-in-out infinite;
+	}
+
+	@keyframes cue-bob {
+		0%,
+		100% {
+			transform: translateY(0);
+			opacity: 0.55;
+		}
+		50% {
+			transform: translateY(5px);
+			opacity: 1;
+		}
+	}
+
+	/* ── Centered Stack Slides (Cloud, Compare, Setup) ── */
+
+	.stack-center {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: clamp(24px, 4svh, 40px);
 	}
 
 	.section-head {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		margin-bottom: 26px;
+		align-items: center;
+		text-align: center;
+		gap: 12px;
 	}
 
-	.section-title {
-		font-size: clamp(24px, 3.2vw, 32px);
-		font-weight: 650;
-		line-height: 1.18;
+	.cloud-stage {
+		width: 100%;
+		max-width: 980px;
 	}
 
-	.section-sub {
-		font-size: 15px;
-		color: var(--fg-secondary);
-		line-height: 1.5;
+	/* ── Slide 6: Comparison ── */
+
+	.compare-grid {
+		width: 100%;
+		max-width: 920px;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 18px;
 	}
 
-	/* Scannable Comparison Table */
-	.table-surface {
+	.compare-col {
+		border-radius: 20px;
+		padding: 24px;
 		background: var(--surface);
 		border: 1px solid var(--hairline);
-		border-radius: 16px;
-		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
 	}
 
-	.table-head {
-		display: grid;
-		grid-template-columns: 200px 1fr 1.15fr;
-		gap: 20px;
-		padding: 13px 22px;
-		background: var(--surface-2);
-		border-bottom: 1px solid var(--hairline);
-		font-size: 12.5px;
-		font-weight: 600;
-		color: var(--fg-muted);
+	.compare-col.ours {
+		border-color: rgba(243, 246, 252, 0.22);
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, var(--surface) 100%);
 	}
 
-	.table-row {
-		display: grid;
-		grid-template-columns: 200px 1fr 1.15fr;
-		gap: 20px;
-		padding: 16px 22px;
-		border-bottom: 1px solid var(--hairline);
+	.compare-col-head {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding-bottom: 14px;
+		border-bottom: 1px solid var(--hairline);
 	}
 
-	.table-row:last-child {
-		border-bottom: none;
-	}
-
-	.cat-name {
-		font-size: 14.5px;
-		font-weight: 600;
+	.compare-side-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		font-size: 16px;
+		font-weight: 700;
+		letter-spacing: -0.02em;
 		color: var(--fg);
 	}
 
-	.cat-examples {
-		font-size: 12.5px;
-		color: var(--fg-muted);
-		margin-top: 2px;
+	.compare-tag {
+		font-size: 11.5px;
+		font-weight: 600;
+		padding: 4px 10px;
+		border-radius: 999px;
+		white-space: nowrap;
 	}
 
-	.cell-fail p,
-	.cell-no-escape p {
-		font-size: 14.5px;
-		line-height: 1.45;
+	.compare-tag.warn {
+		color: #fca5a5;
+		background: rgba(248, 113, 113, 0.1);
+		border: 1px solid rgba(248, 113, 113, 0.25);
+	}
+
+	.compare-tag.good {
+		color: #86efac;
+		background: rgba(74, 222, 128, 0.1);
+		border: 1px solid rgba(74, 222, 128, 0.26);
+	}
+
+	.compare-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
 		display: flex;
-		align-items: baseline;
-		gap: 8px;
+		flex-direction: column;
 	}
 
-	.cell-fail p {
+	.compare-item {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		padding: 12px 0;
+	}
+
+	.compare-item + .compare-item {
+		border-top: 1px solid var(--hairline);
+	}
+
+	.compare-surface {
+		font-size: 11.5px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--fg-muted);
+	}
+
+	.compare-val {
+		font-size: 14.5px;
+		line-height: 1.35;
+	}
+
+	.compare-val.fail {
 		color: var(--fg-secondary);
 	}
 
-	.cell-no-escape p {
+	.compare-val.pass {
 		color: var(--fg);
 		font-weight: 500;
 	}
 
-	.mark-no {
-		color: var(--locked);
-		font-weight: 700;
-		flex-shrink: 0;
+	/* ── Slide 7: Setup + Boundaries + Footer ── */
+
+	.setup-slide {
+		justify-content: flex-start;
+		padding-top: calc(var(--nav-h) + clamp(1.75rem, 4svh, 3rem));
+		padding-bottom: 36px;
 	}
 
-	.mark-yes {
-		color: var(--verified);
-		font-weight: 700;
-		flex-shrink: 0;
+	.setup-inner {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 32px;
 	}
 
-	.mobile-label {
-		display: none;
-		font-size: 11.5px;
-		font-weight: 600;
-		color: var(--fg-muted);
-		margin-bottom: 3px;
+	.setup-wrap {
+		width: 100%;
+		max-width: 840px;
 	}
 
-	/* How It Works */
-	.diagram-space {
-		margin-bottom: 28px;
-	}
-
-	.mech-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+	.boundaries {
+		width: 100%;
+		max-width: 840px;
+		padding-top: 24px;
+		border-top: 1px solid var(--hairline);
+		display: flex;
+		flex-direction: column;
 		gap: 14px;
 	}
 
-	.mech-card {
-		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: 14px;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-
-	.mech-icon {
-		width: 40px;
-		height: 40px;
-		border-radius: 10px;
-		background: var(--surface-2);
-		border: 1px solid var(--hairline);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		margin-bottom: 4px;
-		flex-shrink: 0;
-	}
-
-	.mech-icon img {
-		width: 22px;
-		height: 22px;
-		display: block;
-		object-fit: contain;
-	}
-
-	.mech-icon.raw {
-		background: transparent;
-		border: none;
-		padding: 0;
-	}
-
-	.mech-icon.raw img {
-		width: 44px;
-		height: 44px;
-		border-radius: 10px;
-	}
-
-	.mech-title {
-		font-size: 15.5px;
+	.boundaries-head {
+		font-size: 12px;
 		font-weight: 600;
-		color: var(--fg);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--fg-muted);
 	}
 
-	.mech-body {
-		font-size: 14px;
-		color: var(--fg-secondary);
-		line-height: 1.5;
-	}
-
-	/* Honest Security Boundaries */
-	.boundary-surface {
-		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: 16px;
-		overflow: hidden;
-	}
-
-	.boundary-row {
-		padding: 16px 22px;
-		border-bottom: 1px solid var(--hairline);
+	.boundaries-grid {
 		display: grid;
-		grid-template-columns: 240px minmax(0, 1fr);
-		gap: 20px;
-		align-items: baseline;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px 28px;
 	}
 
-	.boundary-row:last-child {
-		border-bottom: none;
-	}
-
-	.boundary-title {
-		font-size: 14.5px;
+	.boundary-item h3 {
+		font-size: 13.5px;
 		font-weight: 600;
 		color: var(--fg);
+		margin-bottom: 4px;
 	}
 
-	.boundary-detail {
-		font-size: 14px;
+	.boundary-item p {
+		font-size: 13px;
 		color: var(--fg-secondary);
-		line-height: 1.5;
+		line-height: 1.45;
 	}
 
-	/* Footer */
 	.site-footer {
+		width: 100%;
+		max-width: 840px;
+		padding-top: 22px;
 		border-top: 1px solid var(--hairline);
-		padding: 28px 0 40px;
-		margin-top: 16px;
-	}
-
-	.footer-inner {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		flex-wrap: wrap;
 		gap: 16px;
-		font-size: 13.5px;
+		font-size: 13px;
 		color: var(--fg-muted);
 	}
 
 	.footer-brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--fg);
 		font-weight: 600;
-		color: var(--fg-secondary);
 	}
 
-	.footer-meta {
+	.footer-links {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 22px;
+		gap: 20px;
 	}
 
-	.footer-meta a {
+	.footer-links a {
 		color: var(--fg-secondary);
 	}
 
-	.footer-meta a:hover {
+	.footer-links a:hover {
 		color: var(--fg);
 	}
 
-	/* Responsive */
-	@media (max-width: 960px) {
-		.hero-grid {
-			grid-template-columns: 1fr;
-			gap: 36px;
+	/* ── Mobile Craftsmanship (390px) ── */
+
+	@media (max-width: 760px) {
+		.stack-center {
+			gap: 18px;
 		}
 
-		.hero-copy {
-			align-items: center;
-			text-align: center;
+		.compare-grid {
+			grid-template-columns: 1fr;
+			gap: 10px;
+		}
+
+		.compare-col {
+			padding: 14px 16px;
+			gap: 8px;
+			border-radius: 16px;
+		}
+
+		.compare-col-head {
+			padding-bottom: 10px;
+		}
+
+		.compare-item {
+			padding: 6px 0;
+			gap: 1px;
+		}
+
+		.compare-surface {
+			font-size: 10.5px;
+		}
+
+		.compare-val {
+			font-size: 13.5px;
+		}
+
+		.boundaries-grid {
+			grid-template-columns: 1fr;
+			gap: 14px;
+		}
+	}
+
+	@media (max-width: 640px) {
+		.hero-title {
+			font-size: clamp(2.15rem, 9.6vw, 2.75rem);
 		}
 
 		.hero-actions {
-			justify-content: center;
+			width: 100%;
+			max-width: 340px;
+		}
+
+		.hero-actions .btn-primary {
+			width: 100%;
+		}
+
+		.hero-actions .btn-secondary {
+			flex: 1 1 calc(50% - 6px);
+			padding: 0 12px;
 		}
 
 		.hero-cmd {
-			display: flex;
-			justify-content: center;
-		}
-
-		.mech-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-
-	@media (max-width: 760px) {
-		.table-head {
-			display: none;
-		}
-
-		.table-row {
-			grid-template-columns: 1fr;
-			gap: 10px;
-			padding: 16px 18px;
-		}
-
-		.mobile-label {
-			display: block;
-		}
-
-		.mech-grid {
-			grid-template-columns: 1fr;
-		}
-
-		.boundary-row {
-			grid-template-columns: 1fr;
-			gap: 4px;
-			padding: 16px 18px;
-		}
-	}
-
-	@media (max-width: 600px) {
-		.nav-inner {
-			gap: 8px;
-		}
-
-		.brand {
-			font-size: 13.5px;
-			gap: 7px;
-		}
-
-		.nav-links {
-			gap: 14px;
-		}
-
-		.nav-links a {
-			font-size: 12.5px;
-		}
-
-		.hero {
-			padding: 36px 0 40px;
-		}
-
-		.hero-actions {
 			width: 100%;
+		}
+
+		.site-footer {
 			flex-direction: column;
+			align-items: flex-start;
 		}
+	}
 
-		.hero-actions .btn-primary,
-		.hero-actions .btn-secondary {
-			width: 100%;
-		}
-
-		.section {
-			padding: 44px 0;
-		}
-
-		.footer-meta {
-			gap: 14px;
+	@media (prefers-reduced-motion: reduce) {
+		.scroll-cue svg {
+			animation: none;
 		}
 	}
 </style>
