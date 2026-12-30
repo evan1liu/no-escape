@@ -26,3 +26,4 @@ config/policy.toml
 *-pre-supervision-apps.json
 fortress.env
 .DS_Store
+demo/
