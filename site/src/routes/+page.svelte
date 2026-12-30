@@ -213,10 +213,10 @@
 			<p class="hero-eyebrow">$0 Open Source</p>
 
 			<h1 class="hero-title">
-				<span>Self-hosted.</span>{' '}<span class="hero-title-muted">Bulletproof.</span>
+				<span>Self-hosted</span>{' '}<span class="hero-title-muted">Bulletproof</span>
 			</h1>
 
-			<p class="hero-motto">Spend more time on the valuable things in life.</p>
+			<p class="hero-motto">Spend more time on the valuable things in life</p>
 
 			<div class="hero-actions">
 				<a
@@ -301,7 +301,7 @@
 	<section id="cloud" class="slide">
 		<div class="slide-shell stack-center">
 			<div class="section-head" data-reveal>
-				<h2 class="slide-title">Self-hosted. $0/mo.</h2>
+				<h2 class="slide-title">Self-hosted at $0/mo</h2>
 				<p class="slide-sub">
 					Runs privately on your own free Cloudflare Worker and Gateway. Zero third-party servers.
 				</p>
@@ -380,7 +380,7 @@
 	<section id="setup" class="slide setup-slide">
 		<div class="slide-shell setup-inner">
 			<div class="section-head" data-reveal>
-				<h2 class="slide-title">1-Command Setup.</h2>
+				<h2 class="slide-title">1-Command Setup</h2>
 				<p class="slide-sub">
 					Deploy your Cloudflare Worker, then enroll Mac, iPhone, iPad, Android, or Windows.
 				</p>
@@ -409,7 +409,7 @@
 						<BrandMark size={20} />
 						<span>No Escape</span>
 					</div>
-					<p class="footer-motto">Spend more time on the valuable things in life.</p>
+					<p class="footer-motto">Spend more time on the valuable things in life</p>
 				</div>
 				<div class="footer-links">
 					<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>

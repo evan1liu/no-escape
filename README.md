@@ -1,6 +1,6 @@
 # No Escape ($0 Self-Hosted on Cloudflare)
 
-*Spend more time on the valuable things in life.*
+*Spend more time on the valuable things in life*
 
 An open-source, OS-level focus blocker across **iPhone, iPad, Android, macOS, and Windows** that runs **100% on your own free Cloudflare account** — **no VPS, no Oracle VM, no Linux server, and no $40–$100/yr subscription**.
 

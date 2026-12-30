@@ -149,7 +149,7 @@
 	<!-- Explanatory Callouts Outside the Phone Frame -->
 	<div class="slide-copy settings-copy" data-reveal>
 		<div class="settings-intro">
-			<h2 class="slide-title">Settings locked.</h2>
+			<h2 class="slide-title">Settings locked</h2>
 			<p class="slide-sub">
 				Real iOS Supervised Mode removes escape hatches natively.
 			</p>

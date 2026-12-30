@@ -67,7 +67,7 @@
 
 <div class="slide-split">
 	<div class="slide-copy" data-reveal>
-		<h2 class="slide-title">Apps vanish.</h2>
+		<h2 class="slide-title">Apps vanish</h2>
 		<p class="slide-sub">
 			Supervised Apple MDM hides blocked apps directly from iOS. No overlay screen to dismiss.
 		</p>

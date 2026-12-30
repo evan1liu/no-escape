@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "verify:dark-mode": "node scripts/check-dark-mode.mjs",
-    "test": "npm run verify:dark-mode"
+    "test": "npm run verify:dark-mode && npm run verify:no-title-periods",
+    "verify:no-title-periods": "node scripts/check-no-title-periods.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.8",

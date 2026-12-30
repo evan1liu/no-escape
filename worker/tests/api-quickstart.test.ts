@@ -19,7 +19,8 @@ export async function runApiQuickstartTests(): Promise<void> {
   const htmlText = await htmlRes.text();
   assert.ok(htmlText.includes('<title>No Escape</title>'));
   assert.ok(htmlText.includes('class="brand-name">No Escape<'));
-  assert.ok(htmlText.includes('Spend more time on the valuable things in life.'), 'Dashboard HTML must display the canonical No Escape motto');
+  assert.ok(htmlText.includes('Spend more time on the valuable things in life'), 'Dashboard HTML must display the canonical No Escape motto');
+  assert.ok(!htmlText.includes('Spend more time on the valuable things in life.'), 'Dashboard HTML motto must not have a trailing period');
   assert.ok(!htmlText.includes('Spend more time in valuable things in life.'), 'Dashboard HTML must not use superseded motto wording');
   assert.ok(
     htmlText.includes('M16 5.5L24.5 9.2V15.4C24.5 20.6 20.9 24.9 16 26.5C11.1 24.9 7.5 20.6 7.5 15.4V9.2L16 5.5Z') && htmlText.includes('M12.5 12L19.5 19M19.5 12L12.5 19'),
