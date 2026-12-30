@@ -39,7 +39,7 @@ export const UI_STYLES = String.raw`  :root {
   }
   .brand-row {
     display: flex; align-items: center; gap: 10px;
-    padding: 4px 10px 18px;
+    padding: 4px 10px 6px;
   }
   .brand-mark {
     width: 24px; height: 24px; border-radius: 7px;
@@ -47,6 +47,7 @@ export const UI_STYLES = String.raw`  :root {
     flex-shrink: 0;
   }
   .brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+  .brand-motto { margin: 0; padding: 0 10px 16px; font-size: 12px; line-height: 1.4; color: var(--muted); }
   .nav { display: flex; flex-direction: column; gap: 4px; }
   .nav-btn {
     display: flex; align-items: center; justify-content: space-between;

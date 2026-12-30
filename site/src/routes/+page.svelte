@@ -210,11 +210,13 @@
 			class="slide-shell hero-inner"
 			style="transform: translate3d(0, {heroShiftPx}px, 0) scale({heroScale}); opacity: {heroOpacity};"
 		>
-			<p class="hero-eyebrow">$0 · Open Source</p>
+			<p class="hero-eyebrow">$0 Open Source</p>
 
 			<h1 class="hero-title">
 				<span>Self-hosted.</span>{' '}<span class="hero-title-muted">Bulletproof.</span>
 			</h1>
+
+			<p class="hero-motto">Spend more time on the valuable things in life.</p>
 
 			<div class="hero-actions">
 				<a
@@ -402,9 +404,12 @@
 			</div>
 
 			<footer class="site-footer">
-				<div class="footer-brand">
-					<BrandMark size={20} />
-					<span>No Escape</span>
+				<div class="footer-brand-group">
+					<div class="footer-brand">
+						<BrandMark size={20} />
+						<span>No Escape</span>
+					</div>
+					<p class="footer-motto">Spend more time on the valuable things in life.</p>
 				</div>
 				<div class="footer-links">
 					<a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -439,7 +444,7 @@
 		flex-direction: column;
 		align-items: center;
 		text-align: center;
-		gap: clamp(20px, 3.2svh, 30px);
+		gap: clamp(16px, 2.7svh, 24px);
 		will-change: transform, opacity;
 	}
 
@@ -467,6 +472,15 @@
 
 	.hero-title-muted {
 		color: var(--fg-secondary);
+	}
+
+	.hero-motto {
+		font-size: clamp(1.06rem, min(1.75vw, 2.35svh), 1.3rem);
+		font-weight: 500;
+		line-height: 1.45;
+		letter-spacing: -0.015em;
+		color: var(--fg-secondary);
+		max-width: 44ch;
 	}
 
 	.hero-actions {
@@ -748,12 +762,24 @@
 		color: var(--fg-muted);
 	}
 
+	.footer-brand-group {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
 	.footer-brand {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
 		color: var(--fg);
 		font-weight: 600;
+	}
+
+	.footer-motto {
+		font-size: 12.5px;
+		line-height: 1.4;
+		color: var(--fg-muted);
 	}
 
 	.footer-links {
@@ -856,11 +882,15 @@
 
 	@media (max-width: 640px) {
 		.hero-inner {
-			gap: 20px;
+			gap: 16px;
 		}
 
 		.hero-title {
 			font-size: clamp(2.65rem, 11.4vw, 3.25rem);
+		}
+
+		.hero-motto {
+			font-size: 0.98rem;
 		}
 
 		.hero-actions {

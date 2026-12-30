@@ -11,6 +11,7 @@ export const DASHBOARD_HTML = [
   '<head>',
   '<meta charset="utf-8" />',
   '<meta name="viewport" content="width=device-width,initial-scale=1" />',
+  '<meta name="description" content="Spend more time on the valuable things in life." />',
   '<meta name="color-scheme" content="dark" />',
   '<meta name="darkreader-lock" />',
   '<meta name="theme-color" content="#090b10" />',

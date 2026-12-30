@@ -7,6 +7,7 @@ export const UI_VIEWS = String.raw`<div class="app">
         </div>
         <span class="brand-name">No Escape</span>
       </div>
+      <p class="brand-motto">Spend more time on the valuable things in life.</p>
       <nav class="nav">
         <button class="nav-btn active" data-view="sessions" onclick="showView('sessions')"><span>Sessions</span><span class="kbd">1</span></button>
         <button class="nav-btn" data-view="blocklists" onclick="showView('blocklists')"><span>Blocklists</span><span class="kbd">2</span></button>
