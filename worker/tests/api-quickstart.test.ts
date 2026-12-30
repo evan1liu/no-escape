@@ -23,16 +23,25 @@ export async function runApiQuickstartTests(): Promise<void> {
   assert.ok(!htmlText.includes('Spend more time on the valuable things in life.'), 'Dashboard HTML motto must not have a trailing period');
   assert.ok(!htmlText.includes('Spend more time in valuable things in life.'), 'Dashboard HTML must not use superseded motto wording');
   assert.ok(
-    htmlText.includes('M16 5.5L24.5 9.2V15.4C24.5 20.6 20.9 24.9 16 26.5C11.1 24.9 7.5 20.6 7.5 15.4V9.2L16 5.5Z') && htmlText.includes('M12.5 12L19.5 19M19.5 12L12.5 19'),
-    'Dashboard HTML must render the canonical Shield-with-X No Escape mark',
+    htmlText.includes('M36 12 H92 L99 19 L83 35 H49 L35 49 V83 L19 99 L12 92 V36 Z') &&
+      htmlText.includes('M109 29 L116 36 V92 L92 116 H36 L29 109 L45 93 H79 L93 79 V45 Z') &&
+      htmlText.includes('M50.5 45.5 L53 43 H75 L85 53 V75 L82.5 77.5 Z') &&
+      htmlText.includes('M45.5 50.5 L77.5 82.5 L75 85 H53 L43 75 V53 Z'),
+    'Dashboard HTML must render the canonical Monolith Lock No Escape mark',
   );
   assert.ok(
-    htmlText.includes('rel="icon" type="image/svg+xml"'),
-    'Dashboard HTML must include the canonical Shield-with-X SVG favicon',
+    htmlText.includes('rel="icon" type="image/svg+xml"') &&
+      htmlText.includes(encodeURIComponent('M36 12 H92 L99 19 L83 35 H49 L35 49 V83 L19 99 L12 92 V36 Z')),
+    'Dashboard HTML must include the canonical Monolith Lock SVG favicon',
   );
   assert.ok(
-    !htmlText.includes('M12.8 15.9L15 18.1') && !htmlText.includes('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'),
-    'Dashboard HTML must not render legacy shield-with-checkmark or generic shield paths',
+    !htmlText.includes('M16 5.5L24.5 9.2') &&
+      !htmlText.includes('M12.5 12L19.5 19') &&
+      !htmlText.includes('#2F80ED') &&
+      !htmlText.includes('#56CCF2') &&
+      !htmlText.includes('M12.8 15.9L15 18.1') &&
+      !htmlText.includes('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'),
+    'Dashboard HTML must not render legacy shield-with-X, blue shield, shield-with-checkmark, or generic shield paths',
   );
   assert.ok(
     !htmlText.includes('M9.5 23.5V8.5H13.1L18.9 17.6V8.5H22.5V23.5H18.9L13.1 14.4V23.5H9.5Z'),

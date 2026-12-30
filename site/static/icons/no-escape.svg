@@ -1,5 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="#0d1118" stroke="#223552" stroke-width="1"/>
-  <path d="M16 5.5L24.5 9.2V15.4C24.5 20.6 20.9 24.9 16 26.5C11.1 24.9 7.5 20.6 7.5 15.4V9.2L16 5.5Z" fill="#152236" stroke="#6ea8fe" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M12.5 12L19.5 19M19.5 12L12.5 19" stroke="#f3f6fc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="m-plat" x1="12" y1="12" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAFAFA"/>
+      <stop offset="100%" stop-color="#D4D4D8"/>
+    </linearGradient>
+    <linearGradient id="m-ti" x1="36" y1="36" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A1A1AA"/>
+      <stop offset="100%" stop-color="#52525B"/>
+    </linearGradient>
+    <linearGradient id="m-core" x1="43" y1="43" x2="85" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAFAFA"/>
+      <stop offset="100%" stop-color="#E4E4E7"/>
+    </linearGradient>
+  </defs>
+  <!-- Top-left machined platinum monolith jaw (outer seam along /) -->
+  <path d="M36 12 H92 L99 19 L83 35 H49 L35 49 V83 L19 99 L12 92 V36 Z" fill="url(#m-plat)"/>
+  <!-- Bottom-right machined titanium monolith jaw (outer seam along /) -->
+  <path d="M109 29 L116 36 V92 L92 116 H36 L29 109 L45 93 H79 L93 79 V45 Z" fill="url(#m-ti)"/>
+  <!-- Central interlocking deadbolt core split cleanly along \ (cross-locked perpendicular to outer seam) -->
+  <path d="M50.5 45.5 L53 43 H75 L85 53 V75 L82.5 77.5 Z" fill="url(#m-core)"/>
+  <path d="M45.5 50.5 L77.5 82.5 L75 85 H53 L43 75 V53 Z" fill="url(#m-core)"/>
 </svg>
