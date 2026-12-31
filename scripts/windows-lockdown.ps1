@@ -77,6 +77,21 @@ New-Item -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Force | O
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
+# Lock Windows DoH globally across ALL physical Wi-Fi and Ethernet adapters (not just one SSID)
+New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Force | Out-Null
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Name "EnableAutoDoh" -Value 2 -PropertyType DWord -Force | Out-Null
+
+foreach ($Ip in @("1.1.1.1", "1.0.0.1")) {
+  netsh dns set encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    netsh dns add encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no | Out-Null
+  }
+}
+
+Get-NetAdapter -Physical | ForEach-Object {
+  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses @("1.1.1.1", "1.0.0.1") -ErrorAction SilentlyContinue
+}
+
 # Block direct outbound raw DNS (port 53) and DNS-over-TLS (port 853) so apps cannot dodge No Escape DoH
 foreach ($Rule in @(
   @{ Name = "NoEscape-Block-UDP-53"; Proto = "UDP"; Port = 53 },
@@ -87,10 +102,9 @@ foreach ($Rule in @(
   New-NetFirewallRule -DisplayName $Rule.Name -Direction Outbound -Action Block -Protocol $Rule.Proto -RemotePort $Rule.Port | Out-Null
 }
 
-Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies (No Escape Vision Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
+Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies, global Windows DoH ($DohUrl), and DNS firewall rules."
 Write-Host ""
 Write-Host 'Next steps to finish Windows lockdown for $0:'
-Write-Host "  1. Point Windows Encrypted DNS (Settings -> Network -> DNS -> Manual -> HTTPS) to: $DohUrl"
-Write-Host "  2. Create a Standard (non-Admin) Windows user account for daily work."
-Write-Host "  3. Lock the separate Administrator account password using scripts/lock-root-key.sh (drand timelock)."
-Write-Host "  4. Restart Chrome/Edge/Brave and verify chrome://policy shows ExtensionInstallForcelist + ForceGoogleSafeSearch + IncognitoModeAvailability=1."
+Write-Host "  1. Create a Standard (non-Admin) Windows user account for daily work."
+Write-Host "  2. Lock the separate Administrator account password using scripts/lock-root-key.sh (drand timelock)."
+Write-Host "  3. Restart Chrome/Edge/Brave and verify chrome://policy shows ExtensionInstallForcelist + ForceGoogleSafeSearch + IncognitoModeAvailability=1."
