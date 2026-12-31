@@ -77,20 +77,41 @@ New-Item -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Force | O
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
-# Lock Windows DoH globally across ALL physical Wi-Fi and Ethernet adapters (not just one SSID)
+# Temporarily clear DNS firewall blocks so we can resolve $ServerHost cleanly
+foreach ($RuleName in @("NoEscape-Block-UDP-53", "NoEscape-Block-TCP-53", "NoEscape-Block-TCP-853")) {
+  Remove-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue
+}
+
+# Resolve $ServerHost IPv4 addresses (fallback to Cloudflare edge IPs) and pin in hosts for DoH bootstrap
+$ServerIps = @()
+try {
+  $ServerIps = @([System.Net.Dns]::GetHostAddresses($ServerHost) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.IPAddressToString } | Select-Object -Unique)
+} catch {}
+if (-not $ServerIps -or $ServerIps.Count -eq 0) {
+  $ServerIps = @("104.21.85.125", "172.67.205.183")
+}
+
+$HostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+$HostsLines = @()
+if (Test-Path $HostsPath) {
+  $HostsLines = Get-Content $HostsPath | Where-Object { $_ -notmatch [regex]::Escape($ServerHost) }
+}
+$HostsLines += "$($ServerIps[0]) $ServerHost"
+Set-Content -Path $HostsPath -Value $HostsLines -Encoding ASCII
+
+# Lock Windows DoH globally across ALL physical Wi-Fi and Ethernet adapters using the Worker's own edge IPs (NOT 1.1.1.1)
 New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Name "EnableAutoDoh" -Value 2 -PropertyType DWord -Force | Out-Null
 
-foreach ($Ip in @("1.1.1.1", "1.0.0.1")) {
-  netsh dns set encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no 2>$null | Out-Null
-  if ($LASTEXITCODE -ne 0) {
-    netsh dns add encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no | Out-Null
-  }
+foreach ($Ip in $ServerIps) {
+  netsh dns delete encryption server=$Ip 2>$null | Out-Null
+  netsh dns add encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no | Out-Null
 }
 
 Get-NetAdapter -Physical | ForEach-Object {
-  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses @("1.1.1.1", "1.0.0.1") -ErrorAction SilentlyContinue
+  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $ServerIps -ErrorAction SilentlyContinue
 }
+ipconfig /flushdns | Out-Null
 
 # Block direct outbound raw DNS (port 53) and DNS-over-TLS (port 853) so apps cannot dodge No Escape DoH
 foreach ($Rule in @(
