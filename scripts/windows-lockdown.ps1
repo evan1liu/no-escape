@@ -89,7 +89,7 @@ foreach ($Rule in @(
 
 Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies (No Escape Vision Shield + SafeSearch + No Incognito + URLBlocklist) and DNS firewall rules."
 Write-Host ""
-Write-Host "Next steps to finish Windows lockdown for $0:"
+Write-Host 'Next steps to finish Windows lockdown for $0:'
 Write-Host "  1. Point Windows Encrypted DNS (Settings -> Network -> DNS -> Manual -> HTTPS) to: $DohUrl"
 Write-Host "  2. Create a Standard (non-Admin) Windows user account for daily work."
 Write-Host "  3. Lock the separate Administrator account password using scripts/lock-root-key.sh (drand timelock)."
