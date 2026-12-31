@@ -48,8 +48,10 @@ foreach ($BrowserPath in @(
   "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave"
 )) {
   New-Item -Path $BrowserPath -Force | Out-Null
-  # Force browser to use locked OS DoH, lock SafeSearch, disable Incognito
-  New-ItemProperty -Path $BrowserPath -Name "DnsOverHttpsMode" -Value "off" -PropertyType String -Force | Out-Null
+  # Force browser to use locked No Escape DoH directly (works across ALL Wi-Fi networks), lock SafeSearch, disable Incognito
+  New-ItemProperty -Path $BrowserPath -Name "BuiltInDnsClientEnabled" -Value 1 -PropertyType DWord -Force | Out-Null
+  New-ItemProperty -Path $BrowserPath -Name "DnsOverHttpsMode" -Value "secure" -PropertyType String -Force | Out-Null
+  New-ItemProperty -Path $BrowserPath -Name "DnsOverHttpsTemplates" -Value $DohUrl -PropertyType String -Force | Out-Null
   New-ItemProperty -Path $BrowserPath -Name "ForceGoogleSafeSearch" -Value 1 -PropertyType DWord -Force | Out-Null
   New-ItemProperty -Path $BrowserPath -Name "IncognitoModeAvailability" -Value 1 -PropertyType DWord -Force | Out-Null
 
@@ -72,9 +74,10 @@ foreach ($BrowserPath in @(
   }
 }
 
-# Lock Firefox onto OS DoH too
+# Lock Firefox onto No Escape DoH directly too
 New-Item -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Force | Out-Null
-New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 0 -PropertyType DWord -Force | Out-Null
+New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Enabled" -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "ProviderURL" -Value $DohUrl -PropertyType String -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Mozilla\Firefox\DNSOverHttps" -Name "Locked" -Value 1 -PropertyType DWord -Force | Out-Null
 
 # Temporarily clear DNS firewall blocks so we can resolve $ServerHost cleanly
@@ -108,8 +111,15 @@ foreach ($Ip in $ServerIps) {
   netsh dns add encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no | Out-Null
 }
 
-Get-NetAdapter -Physical | ForEach-Object {
+Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' } | ForEach-Object {
   Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $ServerIps -ErrorAction SilentlyContinue
+  $Guid = $_.InterfaceGuid
+  foreach ($Ip in $ServerIps) {
+    $DohIfPath = "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\$Guid\DohInterfaceSettings\Doh\$Ip"
+    New-Item -Path $DohIfPath -Force | Out-Null
+    New-ItemProperty -Path $DohIfPath -Name "DohFlags" -Value 1 -PropertyType QWord -Force | Out-Null
+    New-ItemProperty -Path $DohIfPath -Name "DohTemplate" -Value $DohUrl -PropertyType String -Force | Out-Null
+  }
 }
 ipconfig /flushdns | Out-Null
 
