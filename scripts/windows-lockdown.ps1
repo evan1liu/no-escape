@@ -106,18 +106,11 @@ try {
   Write-Host "Note: skipped hosts pin ($($_.Exception.Message)); OS DNS 1.1.1.3 will resolve $ServerHost."
 }
 
-# Lock Windows OS DNS onto Cloudflare Family DNS (1.1.1.3 / 1.0.0.3) with DoH so OS/bootstrap never breaks,
-# while all browsers are locked directly onto No Escape DoH ($DohUrl) above.
-$OsDnsIps = @("1.1.1.3", "1.0.0.3")
+# Lock Windows OS DNS onto Quad9 DoH (9.9.9.9 / 149.112.112.112, built-in to Windows 11) so OS/bootstrap works
+# across all Wi-Fi networks, while all browsers are locked directly onto No Escape DoH ($DohUrl) above.
+$OsDnsIps = @("9.9.9.9", "149.112.112.112")
 New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Name "EnableAutoDoh" -Value 2 -PropertyType DWord -Force | Out-Null
-
-foreach ($Ip in $OsDnsIps) {
-  netsh dns set encryption server=$Ip dohtemplate="https://family.cloudflare-dns.com/dns-query" autoupgrade=yes udpfallback=yes 2>$null | Out-Null
-  if ($LASTEXITCODE -ne 0) {
-    netsh dns add encryption server=$Ip dohtemplate="https://family.cloudflare-dns.com/dns-query" autoupgrade=yes udpfallback=yes | Out-Null
-  }
-}
 
 Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' } | ForEach-Object {
   Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $OsDnsIps -ErrorAction SilentlyContinue
