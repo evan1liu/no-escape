@@ -102,26 +102,34 @@ if (Test-Path $HostsPath) {
 $HostsLines += "$($ServerIps[0]) $ServerHost"
 Set-Content -Path $HostsPath -Value $HostsLines -Encoding ASCII
 
-# Lock Windows DoH globally across ALL physical Wi-Fi and Ethernet adapters using the Worker's own edge IPs (NOT 1.1.1.1)
+# Lock Windows OS DNS onto Cloudflare Family DNS (1.1.1.3 / 1.0.0.3) with DoH so OS/bootstrap never breaks,
+# while all browsers are locked directly onto No Escape DoH ($DohUrl) above.
+$OsDnsIps = @("1.1.1.3", "1.0.0.3")
 New-Item -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Force | Out-Null
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters" -Name "EnableAutoDoh" -Value 2 -PropertyType DWord -Force | Out-Null
 
-foreach ($Ip in $ServerIps) {
-  netsh dns delete encryption server=$Ip 2>$null | Out-Null
-  netsh dns add encryption server=$Ip dohtemplate=$DohUrl autoupgrade=yes udpfallback=no | Out-Null
+foreach ($Ip in $OsDnsIps) {
+  netsh dns set encryption server=$Ip dohtemplate="https://family.cloudflare-dns.com/dns-query" autoupgrade=yes udpfallback=yes 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    netsh dns add encryption server=$Ip dohtemplate="https://family.cloudflare-dns.com/dns-query" autoupgrade=yes udpfallback=yes | Out-Null
+  }
 }
 
 Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' } | ForEach-Object {
-  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $ServerIps -ErrorAction SilentlyContinue
+  Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses $OsDnsIps -ErrorAction SilentlyContinue
   $Guid = $_.InterfaceGuid
-  foreach ($Ip in $ServerIps) {
+  foreach ($Ip in $OsDnsIps) {
     $DohIfPath = "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters\$Guid\DohInterfaceSettings\Doh\$Ip"
     New-Item -Path $DohIfPath -Force | Out-Null
     New-ItemProperty -Path $DohIfPath -Name "DohFlags" -Value 1 -PropertyType QWord -Force | Out-Null
-    New-ItemProperty -Path $DohIfPath -Name "DohTemplate" -Value $DohUrl -PropertyType String -Force | Out-Null
   }
 }
 ipconfig /flushdns | Out-Null
+
+# Force-restart browsers so new Group Policy (DoH + SafeSearch + No Incognito + Vision Shield + URLBlocklist) loads immediately
+foreach ($Proc in @("chrome", "msedge", "brave", "firefox")) {
+  Stop-Process -Name $Proc -Force -ErrorAction SilentlyContinue
+}
 
 # Block direct outbound raw DNS (port 53) and DNS-over-TLS (port 853) so apps cannot dodge No Escape DoH
 foreach ($Rule in @(
@@ -134,6 +142,12 @@ foreach ($Rule in @(
 }
 
 Write-Host "Applied No Escape Chrome/Edge/Brave/Firefox policies, global Windows DoH ($DohUrl), and DNS firewall rules."
+try {
+  $testIp = (Resolve-DnsName "google.com" -Type A -ErrorAction Stop | Select-Object -First 1).IPAddress
+  Write-Host "DNS check OK: google.com -> $testIp"
+} catch {
+  Write-Host "WARNING: Resolve-DnsName google.com failed: $($_.Exception.Message)"
+}
 Write-Host ""
 Write-Host 'Next steps to finish Windows lockdown for $0:'
 Write-Host "  1. Create a Standard (non-Admin) Windows user account for daily work."
