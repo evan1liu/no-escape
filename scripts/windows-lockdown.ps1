@@ -95,12 +95,16 @@ if (-not $ServerIps -or $ServerIps.Count -eq 0) {
 }
 
 $HostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
-$HostsLines = @()
-if (Test-Path $HostsPath) {
-  $HostsLines = Get-Content $HostsPath | Where-Object { $_ -notmatch [regex]::Escape($ServerHost) }
+try {
+  $HostsLines = @()
+  if (Test-Path $HostsPath) {
+    $HostsLines = @(Get-Content $HostsPath | Where-Object { $_ -notmatch [regex]::Escape($ServerHost) })
+  }
+  $HostsLines += "$($ServerIps[0]) $ServerHost"
+  [System.IO.File]::WriteAllLines($HostsPath, [string[]]$HostsLines, [System.Text.Encoding]::ASCII)
+} catch {
+  Write-Host "Note: skipped hosts pin ($($_.Exception.Message)); OS DNS 1.1.1.3 will resolve $ServerHost."
 }
-$HostsLines += "$($ServerIps[0]) $ServerHost"
-Set-Content -Path $HostsPath -Value $HostsLines -Encoding ASCII
 
 # Lock Windows OS DNS onto Cloudflare Family DNS (1.1.1.3 / 1.0.0.3) with DoH so OS/bootstrap never breaks,
 # while all browsers are locked directly onto No Escape DoH ($DohUrl) above.
